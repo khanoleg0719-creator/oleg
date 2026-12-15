@@ -631,7 +631,7 @@ const views={
   photo(){
     return `<h2>Фото для вендоров</h2><p class="sub">Загрузите фото товаров — программа уберёт фон, поставит товар по центру на белый фон 800×800 и подготовит JPG для Uzum Tezkor и Yandex Eats. Фото обрабатываются прямо в браузере и никуда не отправляются.</p>
     <label class="phz" id="phZone"><input type="file" id="phIn" accept="image/*" multiple><b>＋ Добавить фото</b><span>JPG, PNG, WEBP · можно сразу много</span></label>
-    <div class="phopt"><label>Фон: <select id="phMode"><option value="ai">Убрать фон (ИИ)</option><option value="simple">Однотонный фон — заменить на белый</option><option value="none">Оставить фон, только 800×800</option></select></label><label>Отступ от края, %: <input type="number" id="phPad" min="0" max="25" value="${PH.pad}" style="width:80px"></label>
+    <div class="phopt"><label>Фон: <select id="phMode"><option value="bref">Убрать фон — точный (BiRefNet)</option><option value="ai">Убрать фон — быстрый</option><option value="simple">Однотонный фон — заменить на белый</option><option value="none">Оставить фон, только 800×800</option></select></label><label>Отступ от края, %: <input type="number" id="phPad" min="0" max="25" value="${PH.pad}" style="width:80px"></label>
     <button id="phZip" ${PH.items.some(x=>x.out)?'':'disabled'}>Скачать все (ZIP)</button><button class="ghost" id="phClear" ${PH.items.length?'':'hidden'}>Очистить</button><span id="phStat" class="sub" style="margin:0"></span></div>
     <div class="phgrid" id="phGrid">${PH.items.map(phCard).join('')}</div>`;
   },
@@ -901,8 +901,33 @@ $('xl').onclick=async()=>{
 };
 
 /* ---------- Фото для вендоров ---------- */
-const PH={items:[],pad:6,mode:'ai',busy:false,n:0};
-try{const sv=JSON.parse(localStorage.getItem('zk-ph')||'{}');if(sv.mode)PH.mode=sv.mode;if(sv.pad!=null)PH.pad=sv.pad}catch(e){}
+const PH={items:[],pad:6,mode:'bref',busy:false,n:0};
+try{const sv=JSON.parse(localStorage.getItem('zk-ph')||'{}');if(sv.mode&&sv.v===2)PH.mode=sv.mode;if(sv.pad!=null)PH.pad=sv.pad}catch(e){}
+const TFJS='https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.1/dist/transformers.min.js',BREF='onnx-community/BiRefNet_lite-ONNX';
+let BR=null;
+function birefnet(onProg){
+  // точная модель BiRefNet (MIT): на видеокарте через WebGPU, иначе на процессоре
+  if(BR)return BR;
+  BR=(async()=>{
+    const T=await import(TFJS);
+    const prog=p=>{if(p&&p.status==='progress'&&p.total&&onProg)onProg(p.loaded/p.total)};
+    let model=null,dev='wasm';
+    if(navigator.gpu){try{model=await T.AutoModel.from_pretrained(BREF,{device:'webgpu',dtype:'fp16',progress_callback:prog});dev='webgpu'}catch(e){model=null}}
+    if(!model)model=await T.AutoModel.from_pretrained(BREF,{device:'wasm',dtype:'fp32',progress_callback:prog});
+    const proc=await T.AutoProcessor.from_pretrained(BREF);
+    return{T,model,proc,dev};
+  })().catch(e=>{BR=null;throw e});
+  return BR;
+}
+async function birefMask(file,w,h,onProg){
+  const{T,model,proc}=await birefnet(onProg);
+  const img=await T.RawImage.fromBlob(file);
+  const{pixel_values}=await proc(img);
+  const out=await model({input_image:pixel_values});
+  const t=out.output_image||Object.values(out)[0];
+  const m=await T.RawImage.fromTensor(t[0].sigmoid().mul(255).to('uint8')).resize(w,h);
+  return m.data;
+}
 const BGDATA='https://cdn.jsdelivr.net/npm/@imgly/background-removal-data@1.4.5/dist/';
 let bgP=null;const bgLib=()=>bgP||(bgP=import(new URL('vendor/bgremoval.mjs',location.href).href).catch(e=>{bgP=null;throw Error('Не загрузился модуль удаления фона — нужен интернет')}));
 let zipP=null;const zipLib=()=>zipP||(zipP=new Promise((ok,no)=>{if(window.JSZip)return ok(window.JSZip);const t=document.createElement('script');t.src='https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';t.onload=()=>ok(window.JSZip);t.onerror=()=>{zipP=null;no(Error('Не загрузился модуль ZIP'))};document.head.appendChild(t)}));
@@ -921,8 +946,8 @@ function phBind(){
   z.addEventListener('dragover',e=>{e.preventDefault();z.classList.add('on')});z.addEventListener('dragleave',()=>z.classList.remove('on'));
   z.addEventListener('drop',e=>{e.preventDefault();z.classList.remove('on');phAdd([...e.dataTransfer.files])});
   $('phMode').value=PH.mode;
-  $('phMode').onchange=e=>{PH.mode=e.target.value;try{localStorage.setItem('zk-ph',JSON.stringify({mode:PH.mode,pad:PH.pad}))}catch(_){}};
-  $('phPad').onchange=e=>{PH.pad=clamp(+e.target.value||0,0,25);try{localStorage.setItem('zk-ph',JSON.stringify({mode:PH.mode,pad:PH.pad}))}catch(_){}};
+  $('phMode').onchange=e=>{PH.mode=e.target.value;try{localStorage.setItem('zk-ph',JSON.stringify({v:2,mode:PH.mode,pad:PH.pad}))}catch(_){}};
+  $('phPad').onchange=e=>{PH.pad=clamp(+e.target.value||0,0,25);try{localStorage.setItem('zk-ph',JSON.stringify({v:2,mode:PH.mode,pad:PH.pad}))}catch(_){}};
   $('phZip').onclick=phZip;$('phClear').onclick=()=>{PH.items=[];show()};
   phBindCards();phRefresh(-1);
 }
@@ -945,7 +970,15 @@ function whiten(ctx,w,h,tol){
   ctx.putImageData(id,0,0);
 }
 async function phOne(x){
-  const mode=PH.mode;let src=x.file;
+  let mode=PH.mode;let src=x.file,mask=null;
+  if(mode==='bref'){
+    x.st='точный режим: загружаю модель (первый раз ~100–200 МБ, потом из кэша)…';phRefresh(x.id);
+    try{const im0=await loadImg(x.file);const k=Math.min(1,1600/Math.max(im0.naturalWidth,im0.naturalHeight));
+      mask={w:Math.max(1,Math.round(im0.naturalWidth*k)),h:Math.max(1,Math.round(im0.naturalHeight*k))};
+      mask.d=await birefMask(x.file,mask.w,mask.h,f=>{x.st=`скачиваю точную модель: ${Math.round(f*100)}%`;phRefresh(x.id)});
+      x.st='убираю фон…';phRefresh(x.id);
+    }catch(e){console.error(e);mask=null;mode='ai';x.note='точный режим не загрузился, использован быстрый';}
+  }
   if(mode==='ai'){
     x.st='убираю фон… (первый раз скачивается модель, ~1 мин)';phRefresh(x.id);
     const L=await bgLib();
@@ -955,8 +988,9 @@ async function phOne(x){
   const MAX=1600,k0=Math.min(1,MAX/Math.max(im.naturalWidth,im.naturalHeight));
   const w=Math.max(1,Math.round(im.naturalWidth*k0)),h=Math.max(1,Math.round(im.naturalHeight*k0));
   const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(im,0,0,w,h);
+  if(mode==='bref'&&mask){const id=ctx.getImageData(0,0,w,h),d=id.data;for(let p=0,n=w*h;p<n;p++)d[p*4+3]=mask.d[p];ctx.putImageData(id,0,0)}
   if(mode==='simple')whiten(ctx,w,h,60);
-  if(mode==='ai'){
+  if(mode==='ai'||mode==='bref'){
     // маска ИИ + отличие от цвета фона внутри контура товара + заливка дыр; пиксели берём с исходного фото
     const oc0=document.createElement('canvas');oc0.width=w;oc0.height=h;const ox=oc0.getContext('2d',{willReadFrequently:true});ox.drawImage(await loadImg(x.file),0,0,w,h);
     const O=ox.getImageData(0,0,w,h),od=O.data,A=ctx.getImageData(0,0,w,h),ad=A.data,N=w*h,fg=new Uint8Array(N);
@@ -976,11 +1010,11 @@ async function phOne(x){
   const S=800,inner=S*(1-2*PH.pad/100),sc=Math.min(inner/bb.w,inner/bb.h);
   const o=document.createElement('canvas');o.width=o.height=S;const oc=o.getContext('2d');oc.fillStyle='#fff';oc.fillRect(0,0,S,S);oc.imageSmoothingQuality='high';
   const dw=bb.w*sc,dh=bb.h*sc;oc.drawImage(c,bb.x,bb.y,bb.w,bb.h,(S-dw)/2,(S-dh)/2,dw,dh);
-  x.blob=await new Promise(ok=>o.toBlob(ok,'image/jpeg',0.92));x.out=URL.createObjectURL(x.blob);x.st='готово · 800×800 JPG';
+  x.blob=await new Promise(ok=>o.toBlob(ok,'image/jpeg',0.92));x.out=URL.createObjectURL(x.blob);x.st='готово · 800×800 JPG'+(x.note?' · '+x.note:'');
 }
 async function phRun(){
   if(PH.busy)return;PH.busy=true;
-  try{for(const x of PH.items){if(x.out||x.err===PH.mode)continue;try{await phOne(x);x.err=null}catch(e){x.err=PH.mode;x.st='ошибка: '+(e.message||e)+(PH.mode==='ai'?' — попробуйте режим «Однотонный фон»':'')}phRefresh(x.id)}}
+  try{for(const x of PH.items){if(x.out||x.err===PH.mode)continue;try{await phOne(x);x.err=null}catch(e){x.err=PH.mode;x.st='ошибка: '+(e.message||e)+' — попробуйте другой режим фона'}phRefresh(x.id)}}
   finally{PH.busy=false}
   if(PH.items.some(x=>!x.out&&!x.err))phRun();
 }
