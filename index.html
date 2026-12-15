@@ -61,7 +61,7 @@ th{font-weight:600;color:var(--mute);font-size:13px;background:var(--bg)}
   <h1>Заказ, распределение и перемещения</h1>
   <p>Загружайте из 1С остатки и продажи. Каждый отчёт сохраняется в общей базе команды и добавляется в память программы: чем больше история, тем точнее расчёт. Когда приедет товар, загрузите приходную накладную — программа распределит то, что пришло по факту. Формат отчёта программа определяет сама: можно бросить сразу несколько файлов в любое поле.</p>
   <div class="load">
-   <label class="drop" id="dStock"><input type="file" id="fStock" accept=".xlsx,.xls" multiple><b>Остатки по складам</b><span id="nStock">Перетащите файл или нажмите</span></label>
+   <label class="drop" id="dStock"><input type="file" id="fStock" accept=".xlsx,.xls" multiple><b>Остатки по складам</b><span id="nStock">Перетащите файл или нажмите. Сюда же — справочник поставщика с фото и кратностью</span></label>
    <label class="drop" id="dSales"><input type="file" id="fSales" accept=".xlsx,.xls" multiple><b>Продажи за период</b><span id="nSales">Можно несколько файлов сразу — добавятся в память</span></label>
    <label class="drop" id="dFact"><input type="file" id="fFact" accept=".xlsx,.xls" multiple><b>Приход по факту</b><span id="nFact">Приходная накладная из 1С</span></label>
   </div>
@@ -127,6 +127,8 @@ th{font-weight:600;color:var(--mute);font-size:13px;background:var(--bg)}
 .panel h3{font-size:18px;margin:28px 0 8px}
 .panel .sub{color:var(--mute);margin:0 0 14px;font-size:15px;max-width:90ch}
 td.z{color:var(--mute)}
+img.ph{width:48px;height:48px;object-fit:contain;border-radius:8px;background:#fff;border:1px solid var(--line);vertical-align:middle}
+td.pc{width:60px;padding:4px 6px}
 #repHead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:18px 0 6px;font-size:15px}
 #repHead b{font-size:20px}
 .grp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin:0 0 16px}
@@ -188,6 +190,10 @@ const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const STOPW=/^(sales|sale|stocks?|storcks|ostatki|prodazhi|продажи|остатки|остаток|отч[её]т|неделя|week|report|файл|copy|копия)$/i;
 const grpOf=n=>{const w=String(n||'').replace(/\.[^.]+$/,'').split(/[_\s.\-()]+/).find(x=>/[A-Za-zА-Яа-яЁё]{3,}/.test(x)&&!STOPW.test(x));return w?w.toUpperCase():'БЕЗ ГРУППЫ'};
 let GEN=null;
+let PROD={}; // key -> {name,mult,grp,url,path}
+const EXJS='https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+let exP=null;const loadExcelJS=()=>exP||(exP=new Promise((ok,no)=>{if(window.ExcelJS)return ok(window.ExcelJS);const t=document.createElement('script');t.src=EXJS;t.onload=()=>ok(window.ExcelJS);t.onerror=()=>{exP=null;no(Error('Не загрузился модуль Excel с картинками — нужен интернет'))};document.head.appendChild(t)}));
+const imgCell=k=>{const p=PROD[k];return p&&p.url?`<img class="ph" src="${esc(p.url)}" alt="" loading="lazy">`:''};
 
 /* ---------- память ---------- */
 const EMPTY=()=>({v:1,periods:[],stock:null,snaps:[],mult:{},corr:{},log:[],lastOrder:null,changed:0,saved:0});
@@ -216,6 +222,7 @@ function detect(r){
   if(top.some(x=>x.filter(c=>cellIs(c,/^Количество$/i)).length>=2))return 'salesB';
   if(r[0]&&r[0].some(c=>cellIs(c,/^Количество/i)))return 'salesA';
   if(top.some(x=>x.some(c=>cellIs(c,/кратн/i))))return 'mult';
+  if(top.some(x=>x.some(c=>cellIs(c,/^Наименование/i))&&x.some(c=>cellIs(c,/^(шт|шт\.|кол-во в кор|в коробке|упаковка|в упак)/i))))return 'catalog';
   return null;
 }
 function parseStockB(r){
@@ -312,6 +319,30 @@ function parseMult(r){
   }
   return out;
 }
+async function parseCatalog(bytes,fname){
+  const EJ=await loadExcelJS();const wb=new EJ.Workbook();await wb.xlsx.load(bytes.buffer?bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength):bytes);
+  const ws=wb.worksheets[0];let hr=0,nc=0,mc=0;
+  const val=c=>{let v=c&&c.value;if(v&&typeof v==='object'){if('result' in v)v=v.result;else if(v.richText)v=v.richText.map(t=>t.text).join('');else if('text' in v)v=v.text}return v};
+  for(let r=1;r<=Math.min(20,ws.rowCount)&&!hr;r++){ws.getRow(r).eachCell((c,col)=>{const v=String(val(c)??'').trim();if(/^Наименование/i.test(v)){hr=r;nc=col}if(/^(шт|шт\.|кол-во в кор|в коробке|упаковка|в упак)/i.test(v))mc=col})}
+  if(!hr||!nc)throw Error('В справочнике не найдена колонка «Наименование»');
+  const imgByRow={};
+  for(const im of ws.getImages()){const tl=im.range&&im.range.tl;if(!tl)continue;const row=Math.floor(tl.nativeRow!=null?tl.nativeRow:tl.row)+1;const col=tl.nativeCol!=null?tl.nativeCol:tl.col;if(!imgByRow[row]||col<imgByRow[row].col)imgByRow[row]={id:im.imageId,col}}
+  const items=[];
+  for(let r=hr+1;r<=ws.rowCount;r++){
+    const row=ws.getRow(r),name=String(val(row.getCell(nc))??'').trim();if(!name||/^итого/i.test(name))continue;
+    let m=mc?val(row.getCell(mc)):null;if(typeof m==='string'){const f=m.replace(/^=/,'').match(/^(\d+)\s*\*\s*(\d+)$/);m=f?f[1]*f[2]:num(m)}
+    const im=imgByRow[r]?wb.getImage(imgByRow[r].id):null;
+    items.push({name,mult:m>0?Math.round(m):null,img:im?{buf:im.buffer,ext:im.extension}:null});
+  }
+  return{grp:grpOf(fname),items};
+}
+async function thumb(img){
+  // уменьшаем фото до 240 px и сохраняем как JPEG на белом фоне
+  try{const b=await createImageBitmap(new Blob([img.buf],{type:'image/'+(img.ext==='jpg'?'jpeg':img.ext)}));const k=Math.min(1,240/Math.max(b.width,b.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(b.width*k));c.height=Math.max(1,Math.round(b.height*k));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(b,0,0,c.width,c.height);
+    return await new Promise(ok=>c.toBlob(ok,'image/jpeg',0.82));}catch(e){return null}
+}
+const blobURL=b=>new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result);r.readAsDataURL(b)});
+async function sha(s){const h=await crypto.subtle.digest('SHA-1',new TextEncoder().encode(s));return [...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 function datesFromName(n){
   const m=n.match(/(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?\s*[-–_]\s*(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?/);if(!m)return null;
   const today=new Date();let y2=m[6]?+m[6]:today.getFullYear();if(y2<100)y2+=2000;
@@ -397,7 +428,7 @@ function calc(){
   const SK={};for(const it in stData)SK[key(it)]=stData[it];
   const IG={};V.periods.forEach(q=>{const g=grpOf(q.file);for(const it in q.sales){const k=key(it);if(!IG[k])IG[k]=g}});
   if(V.stock&&V.stock.src)for(const k in V.stock.src)if(!IG[k])IG[k]=V.stock.src[k];
-  for(const k in names)if(!IG[k])IG[k]=demo()?'ZARREZ':'БЕЗ ГРУППЫ';
+  for(const k in names){if(PROD[k]&&PROD[k].grp)IG[k]=PROD[k].grp;if(!IG[k])IG[k]=demo()?'ZARREZ':'БЕЗ ГРУППЫ'}
   const items=Object.keys(names).filter(k=>!GEN||!GEN.groups||GEN.groups.includes(IG[k])).sort((a,b)=>names[a].localeCompare(names[b],'ru'));
   const order=[],dist=[],trs=[],cov={},stEff={},rate={};
   shops.forEach(s=>cov[s]={d:0,st:0,zero:0,dead:0});
@@ -425,7 +456,7 @@ function calc(){
     }
     stEff[k]=se;rate[k]=d;
     const rem=Object.values(need).reduce((a,b)=>a+b,0);
-    const m=DB.mult[k]||{},mo=m.o||p.mult,md=m.d||mo;
+    const m=DB.mult[k]||{},pm=(PROD[k]&&PROD[k].mult)||0,mo=m.o||pm||p.mult,md=m.d||mo;
     const fromRC=Math.min(rc,rem);let toOrder=rem-fromRC,o=0;
     if(toOrder>0){o=p.round==='up'?Math.ceil(toOrder/mo)*mo:Math.round(toOrder/mo)*mo;if(o===0&&net===0)o=mo}
     if(o||fromRC)dist.push({it,give:alloc(fromRC+o,se,d,shops,md)});
@@ -434,7 +465,7 @@ function calc(){
   let fact=null;
   if(up.fact){
     fact={...up.fact,rows:up.fact.items.map(x=>{
-      const k=key(x.it),m=DB.mult[k]||{},md=m.d||m.o||p.mult;
+      const k=key(x.it),m=DB.mult[k]||{},md=m.d||m.o||(PROD[k]&&PROD[k].mult)||p.mult;
       const d=rate[k]||Object.fromEntries(shops.map(s=>[s,0])),se=stEff[k]||Object.fromEntries(shops.map(s=>[s,Math.max(0,(SK[k]||{})[s]||0)]));
       const known=!!R[k];
       const ord=DB.lastOrder&&DB.lastOrder.items[k];
@@ -472,10 +503,10 @@ const multInput=(k,f,ph)=>`<input class="mi" data-k="${esc(k)}" data-f="${f}" ty
 const views={
   order(){
     const all=$('view').dataset.all==='1',L=res.order.filter(x=>all||x.o);
-    const hasRC=res.order.some(x=>x.rc>0);
+    const hasRC=res.order.some(x=>x.rc>0),hasPh=L.some(x=>PROD[x.k]&&PROD[x.k].url);
     return `<h2>Заказ поставщику</h2>${res.T>45?`<p class="sub err">Норма запаса ${res.T} дн. — это срок поставки ${res.p.lead} + заказ раз в ${res.p.cycle} + страховой ${res.p.safe}. Для поставщика с поставкой раз в несколько дней это много: проверьте настройки выше.</p>`:''}<p class="sub">Норма запаса — ${res.T} дн. продаж на магазин (поставка ${res.p.lead} + цикл ${res.p.cycle} + страховой ${res.p.safe}).${hasRC?' Остаток на РЦ сначала закрывает нехватку, заказывается только то, чего не хватает и на РЦ.':''} Кратность можно вписать прямо в таблице: заказ пересчитается сразу, а значение сохранится в память. Пустое поле — кратность по умолчанию (${res.p.mult}). ${res.p.tr?'Сначала учтены перемещения между магазинами.':''}</p>
-    <div class="scroll"><table class="stack"><thead><tr><th>Товар</th><th>Продажи/день</th><th>В магазинах</th>${hasRC?'<th>На РЦ</th>':''}<th>Дней запаса${hasRC?' с РЦ':''}</th><th>Не хватает в магазинах</th><th>${res.p.tr?'После перемещений':'Без перемещений'}</th>${hasRC?'<th>Покроет РЦ</th>':''}<th>Кратность</th><th>Заказ, шт</th></tr></thead><tbody>
-    ${L.map(x=>`<tr><td>${esc(x.it)}</td><td>${x.netD.toFixed(1)}</td><td>${fmt(x.net)}</td>${hasRC?`<td>${x.rc?fmt(x.rc):'·'}</td>`:''}<td>${isFinite(x.days)?fmt(x.days):'—'}</td><td>${fmt(x.need0)}</td><td>${fmt(x.rem)}</td>${hasRC?`<td class="${x.fromRC?'':'z'}">${x.fromRC?fmt(x.fromRC):'·'}</td>`:''}<td>${multInput(x.k,'o',res.p.mult)}</td><td class="${x.o?'go':'z'}" data-oq="${esc(x.k)}">${fmt(x.o)}</td></tr>`).join('')||'<tr><td colspan="10">Заказывать нечего — запаса хватает.</td></tr>'}
+    <div class="scroll"><table class="stack"><thead><tr>${hasPh?'<th>Фото</th>':''}<th>Товар</th><th>Продажи/день</th><th>В магазинах</th>${hasRC?'<th>На РЦ</th>':''}<th>Дней запаса${hasRC?' с РЦ':''}</th><th>Не хватает в магазинах</th><th>${res.p.tr?'После перемещений':'Без перемещений'}</th>${hasRC?'<th>Покроет РЦ</th>':''}<th>Кратность</th><th>Заказ, шт</th></tr></thead><tbody>
+    ${L.map(x=>`<tr>${hasPh?`<td class="pc">${imgCell(x.k)}</td>`:''}<td>${esc(x.it)}</td><td>${x.netD.toFixed(1)}</td><td>${fmt(x.net)}</td>${hasRC?`<td>${x.rc?fmt(x.rc):'·'}</td>`:''}<td>${isFinite(x.days)?fmt(x.days):'—'}</td><td>${fmt(x.need0)}</td><td>${fmt(x.rem)}</td>${hasRC?`<td class="${x.fromRC?'':'z'}">${x.fromRC?fmt(x.fromRC):'·'}</td>`:''}<td>${multInput(x.k,'o',(PROD[x.k]&&PROD[x.k].mult)||res.p.mult)}</td><td class="${x.o?'go':'z'}" data-oq="${esc(x.k)}">${fmt(x.o)}</td></tr>`).join('')||'<tr><td colspan="11">Заказывать нечего — запаса хватает.</td></tr>'}
     </tbody></table></div><button class="ghost more" id="tgAll">${all?'Только к заказу':'Показать все '+res.order.length+' позиций'}</button>`;
   },
   dist(){
@@ -488,11 +519,11 @@ const views={
   },
   fact(){
     if(!res.fact)return `<h2>Приход по факту</h2><div class="empty">Загрузите приходную накладную из 1С в поле «Приход по факту» вверху. Программа распределит фактическое количество по магазинам: по продажам из памяти, текущим остаткам и кратности.</div>`;
-    const F=res.fact,sh=res.shops.filter(s=>F.rows.some(x=>x.give[s])),unk=F.rows.filter(x=>!x.known);
+    const F=res.fact,sh=res.shops.filter(s=>F.rows.some(x=>x.give[s])),unk=F.rows.filter(x=>!x.known),fPh=F.rows.some(x=>PROD[x.k]&&PROD[x.k].url);
     return `<h2>Приход по факту${F.sup?' · '+esc(F.sup):''}</h2><p class="sub">${esc((F.doc||'Приходная накладная').replace(/\.$/,''))}. Каждая упаковка уходит в магазин, где после прихода запаса будет меньше всего дней. ${DB.lastOrder?'Колонка «Заказано» — из последнего скачанного заказа ('+ru(DB.lastOrder.date)+').':''}</p>
     ${unk.length?`<p class="sub err">Нет истории продаж: ${esc(unk.map(x=>x.it).join('; '))}. Эти товары разложены поровну. Загрузите отчёт продаж, где они есть, — и распределение станет точным.</p>`:''}
-    <div class="scroll"><table><thead><tr><th>Товар</th>${DB.lastOrder?'<th>Заказано</th>':''}<th>Пришло</th><th>Кратн.</th>${sh.map(s=>`<th>${esc(short(s))}</th>`).join('')}</tr></thead><tbody>
-    ${F.rows.map(x=>`<tr><td>${esc(x.it)}</td>${DB.lastOrder?`<td class="${x.ord!=null&&x.ord!==x.q?'bad':''}">${x.ord==null?'·':fmt(x.ord)}</td>`:''}<td class="go">${fmt(x.q)}</td><td>${x.md}</td>${sh.map(s=>`<td class="${x.give[s]?'':'z'}">${x.give[s]?fmt(x.give[s]):'·'}</td>`).join('')}</tr>`).join('')}
+    <div class="scroll"><table><thead><tr>${fPh?'<th>Фото</th>':''}<th>Товар</th>${DB.lastOrder?'<th>Заказано</th>':''}<th>Пришло</th><th>Кратн.</th>${sh.map(s=>`<th>${esc(short(s))}</th>`).join('')}</tr></thead><tbody>
+    ${F.rows.map(x=>`<tr>${fPh?`<td class="pc">${imgCell(x.k)}</td>`:''}<td>${esc(x.it)}</td>${DB.lastOrder?`<td class="${x.ord!=null&&x.ord!==x.q?'bad':''}">${x.ord==null?'·':fmt(x.ord)}</td>`:''}<td class="go">${fmt(x.q)}</td><td>${x.md}</td>${sh.map(s=>`<td class="${x.give[s]?'':'z'}">${x.give[s]?fmt(x.give[s]):'·'}</td>`).join('')}</tr>`).join('')}
     </tbody></table></div><button class="ghost more" id="fClear">Убрать накладную</button>`;
   },
   tr(){
@@ -521,14 +552,16 @@ const views={
     </tbody></table></div>`;
   },
   learn(){
-    const V=res.V,G={};
-    V.periods.forEach(p=>{const g=grpOf(p.file);const x=G[g]=G[g]||{per:0,from:'9',to:'0',items:new Set(),stock:null,acc:null};x.per++;if(p.from<x.from)x.from=p.from;if(p.to>x.to)x.to=p.to;for(const it in p.sales)x.items.add(key(it))});
-    if(V.stock&&V.stock.src)for(const k in V.stock.src){const g=V.stock.src[k];const x=G[g]=G[g]||{per:0,from:'9',to:'0',items:new Set(),stock:null,acc:null};x.items.add(k);const d=(V.stock.dates||{})[k];if(d&&(!x.stock||d>x.stock))x.stock=d}
+    const V=res.V,G={},IG=res.IG;const mk=g=>G[g]=G[g]||{per:new Set(),from:'9',to:'0',items:new Set(),stock:null,acc:null,ph:0};
+    V.periods.forEach((p,i)=>{for(const it in p.sales){const k=key(it),g=IG[k]||grpOf(p.file),x=mk(g);x.items.add(k);x.per.add(i);if(p.from<x.from)x.from=p.from;if(p.to>x.to)x.to=p.to}});
+    if(V.stock&&V.stock.src)for(const k in V.stock.src){const x=mk(IG[k]||V.stock.src[k]);x.items.add(k);const d=(V.stock.dates||{})[k];if(d&&(!x.stock||d>x.stock))x.stock=d}
+    for(const k in PROD){const g=PROD[k].grp;if(g&&G[g]&&PROD[k].url)G[g].ph++}
+    for(const g in G)G[g].per=G[g].per.size;
     DB.log.forEach(e=>{const g=e.grp;if(G[g]&&e.acc!=null)G[g].acc=e.acc});
     const names=Object.keys(G).sort();
     const chk=GEN&&GEN.groups?GEN.groups:names;
     return `<h2>${demo()?'Пример: так выглядит обучение':'Программа обучается'}</h2><p class="sub">Загруженные отчёты только пополняют память и учат прогноз. Заказ, распределение и перемещения программа считает лишь по команде: отметьте поставщиков и нажмите «Сформировать отчёт». Накладная по факту прихода распределяется сразу после загрузки.</p>
-    ${names.length?`<div class="grp">${names.map(g=>{const x=G[g];return `<label><input type="checkbox" class="gch" value="${esc(g)}" ${chk.includes(g)?'checked':''}><b>${esc(g)}</b><span>${x.items.size} товаров · ${x.per?`продажи ${ru(x.from)}–${ru(x.to)} (${x.per} ${x.per===1?'период':x.per<5?'периода':'периодов'})`:'продаж нет'}</span><span>${x.stock?'остатки на '+ru(x.stock):'остатков нет'} · ${x.acc!=null?'точность прогноза '+Math.round(x.acc*100)+'%':'точность появится со 2-го периода'}</span></label>`}).join('')}</div>
+    ${names.length?`<div class="grp">${names.map(g=>{const x=G[g];return `<label><input type="checkbox" class="gch" value="${esc(g)}" ${chk.includes(g)?'checked':''}><b>${esc(g)}</b><span>${x.items.size} товаров · ${x.per?`продажи ${ru(x.from)}–${ru(x.to)} (${x.per} ${x.per===1?'период':x.per<5?'периода':'периодов'})`:'продаж нет'}</span><span>${x.stock?'остатки на '+ru(x.stock):'остатков нет'}${x.ph?' · фото '+x.ph:''} · ${x.acc!=null?'точность прогноза '+Math.round(x.acc*100)+'%':'точность появится со 2-го периода'}</span></label>`}).join('')}</div>
     <div class="gen"><button id="genBtn">Сформировать отчёт</button><span class="sub" style="margin:0">заказ поставщику, распределение по магазинам, перемещения и запас</span></div>`:'<div class="empty">Пока нет данных. Загрузите отчёты остатков и продаж — программа начнёт учиться.</div>'}
     ${views.mem()}`;
   },
@@ -622,10 +655,11 @@ function addPeriod(P0){
 }
 function parseAny(r){
   const k=detect(r);if(!k)throw Error('формат не распознан');
+  if(k==='catalog')return{k,p:null};
   const p=k==='stockA'?parseStock(r):k==='stockB'?parseStockB(r):k==='salesA'?parseSales(r):k==='salesB'?parseSalesB(r):k==='fact'?parseFact(r):parseMult(r);
   return{k,p};
 }
-const ORD={stockA:0,stockB:0,mult:1,salesA:2,salesB:2,fact:3};
+const ORD={catalog:1,stockA:0,stockB:0,mult:1,salesA:2,salesB:2,fact:3};
 const sortKey=g=>g.k.startsWith('stock')?(dateFromName(g.name)||''):g.k.startsWith('sales')?((datesFromName(g.name)||{}).from||''):'';
 function ingest(items,quiet){
   // применяет разобранные отчёты к памяти по порядку: остатки, кратности, продажи (по датам), накладные
@@ -636,6 +670,7 @@ function ingest(items,quiet){
       const name=g.name,p=g.p;
       if(g.k==='stockA'||g.k==='stockB'){const m=mergeStock(p,name);if(!quiet)$('nStock').textContent=name+' · '+Object.keys(p.data).length+' позиций';out.push(`${name}: остатки на ${ru(m.date)}, ${m.n} позиций`+(m.older?` (${m.older} пропущено — в памяти есть свежее)`:''))}
       else if(g.k==='mult'){Object.assign(DB.mult,p);out.push(`${name}: кратности для ${Object.keys(p).length} товаров`)}
+      else if(g.k==='catalog'){out.push(name+': '+(g.done||'справочник'))}
       else if(g.k==='fact'){up.fact=p;if(!quiet)$('nFact').textContent=name+' · '+p.items.length+' позиций';toFact=true;out.push(`${name}: накладная, ${p.items.length} позиций`)}
       else{const dt=datesFromName(name);
         if(dt){out.push(name+': '+addPeriod({from:dt.from,to:dt.to,file:name,sales:p.sales,stores:p.stores,added:Date.now()}));if(!quiet)$('nSales').textContent=name+' · в памяти'}
@@ -656,8 +691,14 @@ async function takeMany(files){
   if(typeof XLSX==='undefined'){say('Модуль Excel ещё загружается, попробуйте через секунду (нужен интернет)','err');return}
   const items=[],bad=[];
   for(const f of files){
-    try{const bytes=new Uint8Array(await f.arrayBuffer());const r=rows(bytes);items.push({name:f.name,bytes,...parseAny(r)})}
+    try{const bytes=new Uint8Array(await f.arrayBuffer());const r=rows(bytes);const a=parseAny(r);if(a.k==='catalog'){say('Читаю справочник и фото: '+f.name);a.p=await parseCatalog(bytes,f.name)}items.push({name:f.name,bytes,...a})}
     catch(e){bad.push(f.name+': '+e.message)}
+  }
+  for(const g of items)if(g.k==='catalog'&&!DRV.on){
+    DB.products=DB.products||{};let ph=0;
+    for(const it of g.p.items){const k=key(it.name);const o=DB.products[k]=DB.products[k]||{};o.name=it.name;o.grp=g.p.grp;if(it.mult)o.mult=it.mult;if(it.img){const t=await thumb(it.img);if(t){o.url=await blobURL(t);ph++}}}
+    g.done=`справочник ${g.p.grp}: ${g.p.items.length} товаров, кратность ${g.p.items.filter(x=>x.mult).length}, фото ${ph}`;
+    PROD=DB.products;
   }
   if(DRV.on){await driveTake(items,bad);return}
   const res1=ingest(items);
@@ -713,19 +754,43 @@ async function loadBase(file){
   catch(e){say('Это не файл базы закупа','err')}
 }
 $('bSave').onclick=saveBase;
+function sheetsData(){
+  const r=res,S=[];
+  const factRows=()=>r.fact?{name:'Приход по факту',head:['Товар','Заказано','Пришло','Кратность',...r.shops.map(short)],rows:r.fact.rows.map(x=>[x.it,x.ord==null?'':x.ord,x.q,x.md,...r.shops.map(s=>x.give[s]||'')]),keys:r.fact.rows.map(x=>x.k)}:null;
+  if(GEN&&GEN.factOnly){const f=factRows();if(f)S.push(f);return S}
+  const O=r.order.filter(x=>x.o);
+  S.push({name:'Заказ',head:['Товар','Продажи/день','В магазинах','На РЦ','Дней запаса с РЦ','Не хватает в магазинах','После перемещений','Покроет РЦ','Кратность','Заказ, шт'],rows:O.map(x=>[x.it,+x.netD.toFixed(2),x.net,x.rc,isFinite(x.days)?Math.round(x.days):'',x.need0,x.rem,x.fromRC,x.mo,x.o]),keys:O.map(x=>x.k)});
+  S.push({name:'Распределение заказа',head:['Товар',...r.shops.map(short),'Всего'],rows:r.dist.map(x=>[x.it,...r.shops.map(s=>x.give[s]||''),Object.values(x.give).reduce((a,b)=>a+b,0)])});
+  const f=factRows();if(f)S.push(f);
+  S.push({name:'Перемещения',head:['Откуда','Куда','Товар','Шт'],rows:r.trs.slice().sort((a,b)=>(a.from+a.to).localeCompare(b.from+b.to,'ru')).map(t=>[short(t.from),short(t.to),t.it,t.q])});
+  S.push({name:'Запас по магазинам',head:['Магазин','Продажи/день','Остаток','Дней запаса','Нулей при продажах','Без продаж, шт','Поправка'],rows:r.shops.map(s=>{const c=r.cov[s];return[short(s),+c.d.toFixed(1),c.st,c.d?Math.round(c.st/c.d):'',c.zero,c.dead,DB.corr[s]||1]})});
+  return S;
+}
 function book(){
-  const r=res,wb=XLSX.utils.book_new();
-  const add=(n,a)=>{const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=a[0].map((_,i)=>({wch:i?12:42}));XLSX.utils.book_append_sheet(wb,ws,n)};
-  if(GEN&&GEN.factOnly){if(r.fact)add('Приход по факту',[['Товар','Заказано','Пришло','Кратность',...r.shops.map(short)],...r.fact.rows.map(x=>[x.it,x.ord==null?'':x.ord,x.q,x.md,...r.shops.map(s=>x.give[s]||'')])]);return XLSX.write(wb,{bookType:'xlsx',type:'array'})}
-  add('Заказ',[['Товар','Продажи/день','В магазинах','На РЦ','Дней запаса с РЦ','Не хватает в магазинах','После перемещений','Покроет РЦ','Кратность','Заказ, шт'],...r.order.filter(x=>x.o).map(x=>[x.it,+x.netD.toFixed(2),x.net,x.rc,isFinite(x.days)?Math.round(x.days):'',x.need0,x.rem,x.fromRC,x.mo,x.o])]);
-  add('Распределение заказа',[['Товар',...r.shops.map(short),'Всего'],...r.dist.map(x=>[x.it,...r.shops.map(s=>x.give[s]||''),Object.values(x.give).reduce((a,b)=>a+b,0)])]);
-  if(r.fact)add('Приход по факту',[['Товар','Заказано','Пришло','Кратность',...r.shops.map(short)],...r.fact.rows.map(x=>[x.it,x.ord==null?'':x.ord,x.q,x.md,...r.shops.map(s=>x.give[s]||'')])]);
-  add('Перемещения',[['Откуда','Куда','Товар','Шт'],...r.trs.slice().sort((a,b)=>(a.from+a.to).localeCompare(b.from+b.to,'ru')).map(t=>[short(t.from),short(t.to),t.it,t.q])]);
-  add('Запас по магазинам',[['Магазин','Продажи/день','Остаток','Дней запаса','Нулей при продажах','Без продаж, шт','Поправка'],...r.shops.map(s=>{const c=r.cov[s];return[short(s),+c.d.toFixed(1),c.st,c.d?Math.round(c.st/c.d):'',c.zero,c.dead,DB.corr[s]||1]})]);
+  const wb=XLSX.utils.book_new();
+  for(const t of sheetsData()){const a=[t.head,...t.rows];const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=a[0].map((_,i)=>({wch:i?12:42}));XLSX.utils.book_append_sheet(wb,ws,t.name)}
   return XLSX.write(wb,{bookType:'xlsx',type:'array'});
 }
+async function photoBytes(k){const p=PROD[k];if(!p||!p.url)return null;try{const r=await fetch(p.url);if(!r.ok)return null;return new Uint8Array(await r.arrayBuffer())}catch(e){return null}}
+async function bookPhotos(){
+  // книга с картинками в листах заказа и прихода
+  const EJ=await loadExcelJS(),wb=new EJ.Workbook();
+  for(const t of sheetsData()){
+    const ws=wb.addWorksheet(t.name),ph=!!(t.keys&&t.keys.some(k=>PROD[k]&&PROD[k].url));
+    const head=ph?['Фото',...t.head]:t.head;ws.addRow(head).font={bold:true};
+    ws.columns=head.map((h,i)=>({width:ph&&i===0?12:(i===(ph?1:0)?44:13)}));
+    for(let i=0;i<t.rows.length;i++){
+      const row=ws.addRow(ph?['',...t.rows[i]]:t.rows[i]);
+      if(ph){row.height=62;const b=await photoBytes(t.keys[i]);if(b){const id=wb.addImage({buffer:b,extension:'jpeg'});ws.addImage(id,{tl:{col:0.1,row:i+1.08},ext:{width:76,height:76}})}row.alignment={vertical:'middle'}}
+    }
+    ws.views=[{state:'frozen',ySplit:1}];
+  }
+  return new Uint8Array(await wb.xlsx.writeBuffer());
+}
 $('xl').onclick=async()=>{
-  const ok=await saveFile(`Заказ и распределение ${stamp()}.xlsx`,book());
+  const anyPh=sheetsData().some(t=>t.keys&&t.keys.some(k=>PROD[k]&&PROD[k].url));let buf;
+  try{if(anyPh){say('Собираю Excel с фото…');buf=await bookPhotos();say('')}else buf=book()}catch(e){say(e.message+' — сохраняю без фото','err');buf=book()}
+  const ok=await saveFile(`Заказ и распределение ${stamp()}.xlsx`,buf);
   if(ok&&!demo()&&GEN&&!GEN.factOnly){const items={};res.order.forEach(x=>{if(x.o)items[x.k]=x.o});DB.lastOrder={date:iso(new Date()),items};dbPut()}
 };
 
@@ -803,6 +868,27 @@ $('lgForm').addEventListener('submit',async e=>{
   if(error){showLogin(/Invalid login/i.test(error.message)?'Неверная почта или пароль.':driveMsg(error));return}
   await afterLogin(data.user);
 });
+async function loadProducts(){
+  const {data,error}=await DRV.sb.from('zakup_products').select('key,name,mult,photo_path,grp');
+  if(error)throw error;
+  const P={};data.forEach(r=>P[r.key]={name:r.name,mult:r.mult,grp:r.grp,path:r.photo_path});
+  const paths=data.filter(r=>r.photo_path).map(r=>r.photo_path);
+  for(let i=0;i<paths.length;i+=100){const {data:u}=await DRV.sb.storage.from(BUCKET).createSignedUrls(paths.slice(i,i+100),60*60*12);(u||[]).forEach(x=>{if(x.signedUrl)for(const k in P)if(P[k].path===x.path)P[k].url=x.signedUrl})}
+  PROD=P;
+}
+async function putCatalog(g){
+  const rowsP=[];let ph=0,i=0;
+  for(const it of g.p.items){
+    i++;if(i%10===0){DRV.busy=`Сохраняю фото: ${i} из ${g.p.items.length}`;driveBar()}
+    const k=key(it.name);let path=null;
+    if(it.img){const t=await thumb(it.img);if(t){path=`photos/${await sha(k)}.jpg`;const {error}=await DRV.sb.storage.from(BUCKET).upload(path,t,{contentType:'image/jpeg',upsert:true});if(error)path=null;else ph++}}
+    const row={key:k,name:it.name,grp:g.p.grp,source:g.name,updated_at:new Date().toISOString()};if(it.mult)row.mult=it.mult;if(path)row.photo_path=path;
+    rowsP.push(row);
+  }
+  for(let j=0;j<rowsP.length;j+=100){const {error}=await DRV.sb.from('zakup_products').upsert(rowsP.slice(j,j+100),{onConflict:'key'});if(error)throw error}
+  await loadProducts();
+  return `справочник ${g.p.grp}: ${g.p.items.length} товаров, кратность ${g.p.items.filter(x=>x.mult).length}, фото ${ph}`;
+}
 async function driveSync(){
   if(!DRV.on)return;
   DRV.err='';DRV.busy='Загружаю данные из базы…';driveBar();
@@ -818,6 +904,7 @@ async function driveSync(){
       if(e2)throw e2;
       for(const r of rows2){const c={name:r.name,k:r.kind,p:r.parsed};MEMC[r.id]=c;await cachePut(r.id,c)}
     }
+    await loadProducts();
     const {data:set,error:e3}=await DRV.sb.from('zakup_settings').select('mult,last_order').eq('id',1).maybeSingle();
     if(e3)throw e3;
     rebuild(list.filter(f=>f.kind!=='fact'&&MEMC[f.id]).map(f=>({...MEMC[f.id],name:f.name,id:f.id})),{mult:(set&&set.mult)||{},lastOrder:set&&set.last_order});
@@ -826,7 +913,7 @@ async function driveSync(){
 }
 function rebuild(items,set){
   const keepFact=up.fact;
-  DB=EMPTY();DB.mult=set.mult||{};DB.lastOrder=set.lastOrder||null;
+  const keepProd=DB.products;DB=EMPTY();DB.mult=set.mult||{};DB.lastOrder=set.lastOrder||null;if(!DRV.on&&keepProd)DB.products=keepProd;
   ingest(items,true);
   up.fact=keepFact;
   DB.saved=DB.changed=Date.now();
@@ -860,10 +947,11 @@ async function putReport(name,k,p,bytes){
 }
 async function driveTake(items,bad){
   const out=[];let pend=null,toFact=false,touched=false;
-  if(DRV.role==='viewer'){bad.push('у вас доступ только на просмотр — загружать отчёты может редактор');items=items.filter(g=>g.k==='fact')}
+  if(DRV.role==='viewer'){bad.push('у вас доступ только на просмотр — загружать отчёты и справочники может редактор');items=items.filter(g=>g.k==='fact')}
   for(const g of items){
     try{
       if(g.k==='mult'){Object.assign(DB.mult,g.p);await saveSettings();out.push(`${g.name}: кратности для ${Object.keys(g.p).length} товаров сохранены`);continue}
+      if(g.k==='catalog'){out.push(g.name+': '+await putCatalog(g));touched=true;continue}
       if(g.k==='fact'){
         up.fact=g.p;toFact=true;$('nFact').textContent=g.name+' · '+g.p.items.length+' позиций';
         if(DRV.role!=='viewer'){DRV.busy='Сохраняю накладную…';driveBar();try{await putReport(g.name,'fact',g.p,g.bytes);out.push(`${g.name}: накладная сохранена`)}catch(e){out.push(`${g.name}: накладная (в базу не сохранилась: ${driveMsg(e)})`)}}
@@ -905,6 +993,7 @@ async function driveDelete(name){
 (async()=>{
   const d=await dbLoad();
   if(d&&d.v===1)DB={...EMPTY(),...d};
+  if(DB.products&&!window.supabase)PROD=DB.products;
   else{try{const m=JSON.parse(localStorage.getItem('zk-mult')||'null');if(m)DB.mult=m}catch(e){}}
   run();
 })();
