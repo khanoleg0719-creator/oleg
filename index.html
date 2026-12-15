@@ -353,7 +353,7 @@ async function parseCatalog(bytes,fname){
   const items=[];
   for(let r=hr+1;r<=ws.rowCount;r++){
     const row=ws.getRow(r),name=String(val(row.getCell(nc))??'').trim();if(!name||/^итого/i.test(name))continue;
-    let m=mc?val(row.getCell(mc)):null;if(typeof m==='string'){const f=m.replace(/^=/,'').match(/^(\d+)\s*\*\s*(\d+)$/);m=f?f[1]*f[2]:num(m)}
+    let m=mc?val(row.getCell(mc)):null;if(typeof m==='string'){const ns=m.match(/\d+/g);m=ns&&ns.length>=2&&/[*xх×]/i.test(m)?ns.reduce((a,b)=>a*b,1):num(m)}
     const im=imgByRow[r]?wb.getImage(imgByRow[r].id):null;
     items.push({name,mult:m>0?Math.round(m):null,img:im?{buf:im.buffer,ext:im.extension}:null});
   }
@@ -452,6 +452,9 @@ function calc(){
   const IG={};V.periods.forEach(q=>{const g=grpOf(q.file);for(const it in q.sales){const k=key(it);if(!IG[k])IG[k]=g}});
   if(V.stock&&V.stock.src)for(const k in V.stock.src)if(!IG[k])IG[k]=V.stock.src[k];
   for(const k in names){const pk=PK(k);if(pk&&pk.grp)IG[k]=pk.grp;if(!IG[k])IG[k]=demo()?'ZARREZ':'БЕЗ ГРУППЫ'}
+  const linked=new Set(Object.keys(names));for(const k in names){const a=DB.aliases&&DB.aliases[k];if(a)linked.add(a)}
+  const NODATA=new Set();
+  for(const k in PROD)if(!linked.has(k)){names[k]=String(PROD[k].name).split('\n')[0];IG[k]=PROD[k].grp||'БЕЗ ГРУППЫ';NODATA.add(k)}
   const items=Object.keys(names).filter(k=>!GEN||!GEN.groups||GEN.groups.includes(IG[k])).sort((a,b)=>names[a].localeCompare(names[b],'ru'));
   const order=[],dist=[],trs=[],cov={},stEff={},rate={};
   shops.forEach(s=>cov[s]={d:0,st:0,zero:0,dead:0});
@@ -483,7 +486,7 @@ function calc(){
     const fromRC=Math.min(rc,rem);let toOrder=rem-fromRC,o=0;
     if(toOrder>0){o=p.round==='up'?Math.ceil(toOrder/mo)*mo:Math.round(toOrder/mo)*mo;if(o===0&&net===0)o=mo}
     if(o||fromRC)dist.push({it,give:alloc(fromRC+o,se,d,shops,md)});
-    order.push({k,it,netD,net,rc,fromRC,days:netD?(net+rc)/netD:Infinity,need0,rem,o,mo,md});
+    order.push({k,it,nd:NODATA.has(k),netD,net,rc,fromRC,days:netD?(net+rc)/netD:Infinity,need0,rem,o,mo,md});
   }
   let fact=null;
   if(up.fact){
@@ -525,12 +528,12 @@ function kpi(){
 const multInput=(k,f,ph)=>`<input class="mi" data-k="${esc(k)}" data-f="${f}" type="number" min="1" inputmode="numeric" value="${(DB.mult[k]||{})[f]||''}" placeholder="${ph}" aria-label="Кратность">`;
 const views={
   order(){
-    const all=$('view').dataset.all==='1',L=res.order.filter(x=>all||x.o);
+    const all=$('view').dataset.all==='1',L=res.order.filter(x=>all||x.o),ndN=res.order.filter(x=>x.nd).length;
     const hasRC=res.order.some(x=>x.rc>0),hasPh=L.some(x=>PK(x.k)&&PK(x.k).url);
     return `<h2>Заказ поставщику</h2>${res.T>45?`<p class="sub err">Норма запаса ${res.T} дн. — это срок поставки ${res.p.lead} + заказ раз в ${res.p.cycle} + страховой ${res.p.safe}. Для поставщика с поставкой раз в несколько дней это много: проверьте настройки выше.</p>`:''}<p class="sub">Норма запаса — ${res.T} дн. продаж на магазин (поставка ${res.p.lead} + цикл ${res.p.cycle} + страховой ${res.p.safe}).${hasRC?' Остаток на РЦ сначала закрывает нехватку, заказывается только то, чего не хватает и на РЦ.':''} Кратность можно вписать прямо в таблице: заказ пересчитается сразу, а значение сохранится в память. Пустое поле — кратность по умолчанию (${res.p.mult}). ${res.p.tr?'Сначала учтены перемещения между магазинами.':''}</p>
     <div class="scroll"><table class="stack"><thead><tr>${hasPh?'<th>Фото</th>':''}<th>Товар</th><th>Продажи/день</th><th>В магазинах</th>${hasRC?'<th>На РЦ</th>':''}<th>Дней запаса${hasRC?' с РЦ':''}</th><th>Не хватает в магазинах</th><th>${res.p.tr?'После перемещений':'Без перемещений'}</th>${hasRC?'<th>Покроет РЦ</th>':''}<th>Кратность</th><th>Заказ, шт</th></tr></thead><tbody>
-    ${L.map(x=>`<tr>${hasPh?`<td class="pc">${imgCell(x.k)}</td>`:''}<td>${esc(x.it)}</td><td>${x.netD.toFixed(1)}</td><td>${fmt(x.net)}</td>${hasRC?`<td>${x.rc?fmt(x.rc):'·'}</td>`:''}<td>${isFinite(x.days)?fmt(x.days):'—'}</td><td>${fmt(x.need0)}</td><td>${fmt(x.rem)}</td>${hasRC?`<td class="${x.fromRC?'':'z'}">${x.fromRC?fmt(x.fromRC):'·'}</td>`:''}<td>${multInput(x.k,'o',(PK(x.k)&&PK(x.k).mult)||res.p.mult)}</td><td class="${x.o?'go':'z'}" data-oq="${esc(x.k)}">${fmt(x.o)}</td></tr>`).join('')||'<tr><td colspan="11">Заказывать нечего — запаса хватает.</td></tr>'}
-    </tbody></table></div><button class="ghost more" id="tgAll">${all?'Только к заказу':'Показать все '+res.order.length+' позиций'}</button>`;
+    ${L.map(x=>`<tr>${hasPh?`<td class="pc">${imgCell(x.k)}</td>`:''}<td>${esc(x.it)}${x.nd?' <span class="z">· нет в отчётах 1С</span>':''}</td><td>${x.netD.toFixed(1)}</td><td>${fmt(x.net)}</td>${hasRC?`<td>${x.rc?fmt(x.rc):'·'}</td>`:''}<td>${isFinite(x.days)?fmt(x.days):'—'}</td><td>${fmt(x.need0)}</td><td>${fmt(x.rem)}</td>${hasRC?`<td class="${x.fromRC?'':'z'}">${x.fromRC?fmt(x.fromRC):'·'}</td>`:''}<td>${multInput(x.k,'o',(PK(x.k)&&PK(x.k).mult)||res.p.mult)}</td><td class="${x.o?'go':'z'}" data-oq="${esc(x.k)}">${fmt(x.o)}</td></tr>`).join('')||'<tr><td colspan="11">Заказывать нечего — запаса хватает.</td></tr>'}
+    </tbody></table></div><button class="ghost more" id="tgAll">${all?'Только к заказу':'Показать все '+res.order.length+' позиций'}</button>${ndN?`<p class="sub" style="margin-top:12px">${ndN} товаров из справочника поставщика нет в отчётах 1С — ни продаж, ни остатков. Они видны в «Показать все» с пометкой «нет в отчётах 1С». Если товар в 1С называется иначе, свяжите его во вкладке «Сопоставление» — тогда программа посчитает по нему заказ.</p>`:''}`;
   },
   dist(){
     if(!res.dist.length)return `<h2>Распределение заказа</h2><p class="sub">Нечего распределять: заказ пустой.</p>`;
@@ -595,11 +598,12 @@ const views={
     if(V.stock&&V.stock.src)for(const k in V.stock.src){const x=mk(IG[k]||V.stock.src[k]);x.items.add(k);const d=(V.stock.dates||{})[k];if(d&&(!x.stock||d>x.stock))x.stock=d}
     for(const g in G)for(const k of G[g].items){const p=PK(k);if(p&&p.url)G[g].ph++}
     for(const g in G)G[g].per=G[g].per.size;
+    for(const k in PROD){const g=PROD[k].grp;if(g&&G[g])G[g].cat=(G[g].cat||0)+1}
     DB.log.forEach(e=>{const g=e.grp;if(G[g]&&e.acc!=null)G[g].acc=e.acc});
     const names=Object.keys(G).sort();
     const chk=GEN&&GEN.groups?GEN.groups:names;
     return `<h2>${demo()?'Пример: так выглядит обучение':'Программа обучается'}</h2><p class="sub">Загруженные отчёты только пополняют память и учат прогноз. Заказ, распределение и перемещения программа считает лишь по команде: отметьте поставщиков и нажмите «Сформировать отчёт». Накладная по факту прихода распределяется сразу после загрузки.</p>
-    ${names.length?`<div class="grp">${names.map(g=>{const x=G[g];return `<label><input type="checkbox" class="gch" value="${esc(g)}" ${chk.includes(g)?'checked':''}><b>${esc(g)}</b><span>${x.items.size} товаров · ${x.per?`продажи ${ru(x.from)}–${ru(x.to)} (${x.per} ${x.per===1?'период':x.per<5?'периода':'периодов'})`:'продаж нет'}</span><span>${x.stock?'остатки на '+ru(x.stock):'остатков нет'}${x.ph?' · с фото '+x.ph+' из '+x.items.size:''} · ${x.acc!=null?'точность прогноза '+Math.round(x.acc*100)+'%':'точность появится со 2-го периода'}</span></label>`}).join('')}</div>
+    ${names.length?`<div class="grp">${names.map(g=>{const x=G[g];return `<label><input type="checkbox" class="gch" value="${esc(g)}" ${chk.includes(g)?'checked':''}><b>${esc(g)}</b><span>${x.items.size} товаров в 1С${x.cat?' · '+x.cat+' в справочнике':''} · ${x.per?`продажи ${ru(x.from)}–${ru(x.to)} (${x.per} ${x.per===1?'период':x.per<5?'периода':'периодов'})`:'продаж нет'}</span><span>${x.stock?'остатки на '+ru(x.stock):'остатков нет'}${x.ph?' · с фото '+x.ph+' из '+x.items.size:''} · ${x.acc!=null?'точность прогноза '+Math.round(x.acc*100)+'%':'точность появится со 2-го периода'}</span></label>`}).join('')}</div>
     <div class="gen"><button id="genBtn">Сформировать отчёт</button><span class="sub" style="margin:0">заказ поставщику, распределение по магазинам, перемещения и запас</span></div>`:'<div class="empty">Пока нет данных. Загрузите отчёты остатков и продаж — программа начнёт учиться.</div>'}
     ${views.mem()}`;
   },
