@@ -910,6 +910,7 @@ function birefnet(onProg){
   if(BR)return BR;
   BR=(async()=>{
     const T=await import(TFJS);
+    try{T.env.backends.onnx.wasm.wasmPaths=new URL('vendor/ort/',location.href).href}catch(e){}
     const prog=p=>{if(p&&p.status==='progress'&&p.total&&onProg)onProg(p.loaded/p.total)};
     let model=null,dev='wasm';
     if(navigator.gpu){try{model=await T.AutoModel.from_pretrained(BREF,{device:'webgpu',dtype:'fp16',progress_callback:prog});dev='webgpu'}catch(e){model=null}}
@@ -928,7 +929,7 @@ async function birefMask(file,w,h,onProg){
   const m=await T.RawImage.fromTensor(t[0].sigmoid().mul(255).to('uint8')).resize(w,h);
   return m.data;
 }
-const BGDATA='https://cdn.jsdelivr.net/npm/@imgly/background-removal-data@1.4.5/dist/';
+const BGDATA='https://staticimgly.com/@imgly/background-removal-data/1.4.5/dist/';
 let bgP=null;const bgLib=()=>bgP||(bgP=import(new URL('vendor/bgremoval.mjs',location.href).href).catch(e=>{bgP=null;throw Error('Не загрузился модуль удаления фона — нужен интернет')}));
 let zipP=null;const zipLib=()=>zipP||(zipP=new Promise((ok,no)=>{if(window.JSZip)return ok(window.JSZip);const t=document.createElement('script');t.src='https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';t.onload=()=>ok(window.JSZip);t.onerror=()=>{zipP=null;no(Error('Не загрузился модуль ZIP'))};document.head.appendChild(t)}));
 const baseName=n=>String(n).replace(/\.[^.]+$/,'').replace(/[\\/:*?"<>|]+/g,' ').trim()||'фото';
@@ -977,7 +978,7 @@ async function phOne(x){
       mask={w:Math.max(1,Math.round(im0.naturalWidth*k)),h:Math.max(1,Math.round(im0.naturalHeight*k))};
       mask.d=await birefMask(x.file,mask.w,mask.h,f=>{x.st=`скачиваю точную модель: ${Math.round(f*100)}%`;phRefresh(x.id)});
       x.st='убираю фон…';phRefresh(x.id);
-    }catch(e){console.error(e);mask=null;mode='ai';x.note='точный режим не загрузился, использован быстрый';}
+    }catch(e){console.error(e);mask=null;mode='ai';x.note='точный режим не сработал ('+String(e&&e.message||e).slice(0,120)+'), использован быстрый';}
   }
   if(mode==='ai'){
     x.st='убираю фон… (первый раз скачивается модель, ~1 мин)';phRefresh(x.id);
