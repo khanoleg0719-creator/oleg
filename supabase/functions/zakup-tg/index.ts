@@ -8,7 +8,7 @@ const SECRET = (() => {
   return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 })();
 const TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") || "";
-const APP = "https://zakup-themart.netlify.app";
+const APP = "https://khanoleg0719-creator.github.io/oleg/";
 const db = createClient(URL_, SECRET, { auth: { persistSession: false } });
 const CORS = {
   "Access-Control-Allow-Origin": "*",
