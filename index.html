@@ -228,7 +228,7 @@ const ru=s=>{const d=pd(s);return String(d.getDate()).padStart(2,'0')+'.'+String
 const daysOf=p=>Math.round((pd(p.to)-pd(p.from))/DAY)+1;
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const STOPW=/^(sales|sale|stocks?|storcks|ostatki|prodazhi|продажи|остатки|остаток|отч[её]т|неделя|week|report|файл|copy|копия)$/i;
-const grpOf=n=>{const w=String(n||'').replace(/\.[^.]+$/,'').split(/[_\s.\-()]+/).find(x=>/[A-Za-zА-Яа-яЁё]{3,}/.test(x)&&!STOPW.test(x));return w?w.toUpperCase():'БЕЗ ГРУППЫ'};
+const grpOf=n=>{const w=String(n||'').normalize('NFC').replace(/\.[^.]+$/,'').split(/[_\s.\-()]+/).find(x=>/[A-Za-zА-Яа-яЁё]{3,}/.test(x)&&!STOPW.test(x));return w?w.toUpperCase():'БЕЗ ГРУППЫ'};
 let GEN=null;
 let PROD={}; // key -> {name,mult,grp,url,path}
 const EXJS='https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
@@ -276,9 +276,10 @@ function normOf(g,p){
   // норма запаса поставщика: срок поставки + дни до следующего заказа по графику + страховой
   const s=supOf(g),lead=s&&s.lead!=null&&s.lead!==''?+s.lead:p.lead,safe=s&&s.safe!=null&&s.safe!==''?+s.safe:p.safe;let cycle=p.cycle,sched=false;
   if(s&&s.days&&s.days.length){const t=today0(),n=nextDay(s.days,t);cycle=Math.max(1,Math.round((n-t)/DAY));sched=true}
-  return{lead,cycle,safe,T:lead+cycle+safe,sched,own:!!s};
+  const per=s&&s.period!=null&&s.period!==''?Math.max(1,+s.period):null;if(per)cycle=per;
+  return{lead,cycle,safe,T:lead+cycle+safe,sched,per,own:!!s};
 }
-const schedText=g=>{const s=supOf(g);if(!s||!s.days||!s.days.length)return 'график не задан';return 'заказ: '+s.days.slice().sort().map(d=>WDN[d-1]).join(', ')+(s.lead!=null&&s.lead!==''?' · везут '+s.lead+' дн.':'')};
+const schedText=g=>{const s=supOf(g);if(!s||((!s.days||!s.days.length)&&!s.period))return 'график не задан';if(!s.days||!s.days.length)return 'заказ на '+s.period+' дн. · дни заказа не заданы';return 'заказ: '+s.days.slice().sort().map(d=>WDN[d-1]).join(', ')+(s.lead!=null&&s.lead!==''?' · везут '+s.lead+' дн.':'')+(s.period?' · заказ на '+s.period+' дн.':'')};
 const todayGroups=names=>{const w=wdOf(new Date());return names.filter(g=>{const s=supOf(g);return s&&s.days&&s.days.includes(w)})};
 const PRICE={};function priceRebuild(){for(const k in PRICE)delete PRICE[k];FACTS.slice().sort((a,b)=>factDate(a)<factDate(b)?-1:1).forEach(f=>f.p.items.forEach(x=>{if(x.price)PRICE[key(x.it)]=x.price}))}
 const MON=['январ','феврал','март','апрел','ма','июн','июл','август','сентябр','октябр','ноябр','декабр'];
@@ -593,7 +594,7 @@ function kpi(){
 function normLine(){
   const G=Object.entries(res.NORM||{}).filter(([g])=>!GEN||!GEN.groups||GEN.groups.includes(g));
   if(!G.length||G.every(([,n])=>!n.own))return `Норма запаса — ${res.T} дн. продаж на магазин (поставка ${res.p.lead} + цикл ${res.p.cycle} + страховой ${res.p.safe}).`;
-  return 'Норма запаса по графику поставщика: '+G.map(([g,n])=>`${esc(g)} — ${n.T} дн. (поставка ${n.lead} + до следующего заказа ${n.cycle} + страховой ${n.safe})`).join('; ')+'.';
+  return 'Норма запаса по графику поставщика: '+G.map(([g,n])=>`${esc(g)} — ${n.T} дн. (поставка ${n.lead} + ${n.per?'заказ на '+n.cycle:'до следующего заказа '+n.cycle} + страховой ${n.safe})`).join('; ')+'.';
 }
 /* ---------- аналитика: поставки, залежавшийся товар, упущенные продажи ---------- */
 function grpOfFact(f){const c={};f.p.items.forEach(x=>{const k=key(x.it),pk=PK(k);const g=(pk&&pk.grp)||res.IG[k];if(g)c[g]=(c[g]||0)+1});return Object.keys(c).sort((a,b)=>c[b]-c[a])[0]||null}
@@ -764,7 +765,7 @@ const views={
     const names=Object.keys(G).sort();
     const chk=GEN&&GEN.groups?GEN.groups:names;
     const tg=todayGroups(names),ro=DRV.on&&DRV.role==='viewer';
-    const schForm=g=>{const s=supOf(g)||{};return `<div class="sch" data-schf="${esc(g)}" hidden><div class="wd">${WDN.map((n,i)=>`<label><input type="checkbox" value="${i+1}" ${(s.days||[]).includes(i+1)?'checked':''}>${n}</label>`).join('')}</div><label>Привозят через, дней<input type="number" min="0" data-f="lead" value="${s.lead??''}" placeholder="${res.p.lead}"></label><label>Страховой запас, дней<input type="number" min="0" data-f="safe" value="${s.safe??''}" placeholder="${res.p.safe}"></label><button data-schsave="${esc(g)}">Сохранить график</button></div>`};
+    const schForm=g=>{const s=supOf(g)||{};return `<div class="sch" data-schf="${esc(g)}" hidden><div class="wd">${WDN.map((n,i)=>`<label><input type="checkbox" value="${i+1}" ${(s.days||[]).includes(i+1)?'checked':''}>${n}</label>`).join('')}</div><label>Привозят через, дней<input type="number" min="0" data-f="lead" value="${s.lead??''}" placeholder="${res.p.lead}"></label><label>Заказ на, дней продаж<input type="number" min="1" data-f="period" value="${s.period??''}" placeholder="${s.days&&s.days.length?'до след. заказа':res.p.cycle}"><span class="z">Пусто — до следующего дня заказа по графику</span></label><label>Страховой запас, дней<input type="number" min="0" data-f="safe" value="${s.safe??''}" placeholder="${res.p.safe}"></label><button data-schsave="${esc(g)}">Сохранить график</button></div>`};
     return `<h2>${demo()?'Пример':'Поставщики'}</h2><p class="sub">Загрузка файлов только учит программу. Заказ считается, когда вы нажмёте кнопку у поставщика. Накладная распределяется сразу после загрузки. Задайте у поставщика график — дни заказа и срок поставки, — и программа будет напоминать, кому сегодня заказывать, и считать запас до следующего заказа по графику.</p>
     ${tg.length?`<div class="today"><b>Сегодня заказ: ${tg.map(esc).join(', ')}</b><button data-gen="${esc(tg.join('|'))}" data-multi="1">Сформировать заказ по сегодняшним</button></div>`:''}
     ${names.length?`<div class="grp">${names.map(g=>{const x=G[g];return `<div class="card"><b>${esc(g)}</b><span>${x.items.size} товаров в 1С${x.cat?' · '+x.cat+' в справочнике':''} · ${x.per?`продажи ${ru(x.from)}–${ru(x.to)} (${x.per} ${x.per===1?'период':x.per<5?'периода':'периодов'})`:'продаж нет'}</span><span>${x.stock?'остатки на '+ru(x.stock):'остатков нет'}${x.ph?' · с фото '+x.ph+' из '+x.items.size:''} · ${x.acc!=null?'точность прогноза '+Math.round(x.acc*100)+'%':'точность появится со 2-го периода'}</span><span class="${supOf(g)&&supOf(g).days&&supOf(g).days.length?'ok':'z'}">${esc(schedText(g))}${(()=>{const s=supOf(g);if(!s||!s.days||!s.days.length)return '';const n=s.days.includes(wdOf(new Date()))?new Date():nextDay(s.days,today0());return ' · '+(s.days.includes(wdOf(new Date()))?'заказ сегодня':'следующий заказ '+WDN[wdOf(n)-1]+' '+ru(iso(n)))})()}</span><span class="cb"><button class="gb" data-gen="${esc(g)}">Сформировать заказ</button>${ro?'':`<button class="ghost" data-sch="${esc(g)}">График</button>`}</span>${ro?'':schForm(g)}</div>`}).join('')}</div>
@@ -813,7 +814,7 @@ function show(){
   document.querySelectorAll('[data-schsave]').forEach(b=>b.onclick=async e=>{
     e.preventDefault();const g=b.dataset.schsave,f=document.querySelector(`[data-schf="${CSS.escape(g)}"]`);
     const days=[...f.querySelectorAll('.wd input:checked')].map(i=>+i.value),v=n=>{const x=f.querySelector(`[data-f="${n}"]`).value;return x===''?null:Math.max(0,Math.round(+x))};
-    DB.sup=DB.sup||{};const o={days,lead:v('lead'),safe:v('safe')};if(!days.length&&o.lead==null&&o.safe==null)delete DB.sup[g];else DB.sup[g]=o;
+    DB.sup=DB.sup||{};const o={days,lead:v('lead'),safe:v('safe'),period:v('period')};if(o.period===0)o.period=null;if(!days.length&&o.lead==null&&o.safe==null&&o.period==null)delete DB.sup[g];else DB.sup[g]=o;
     dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}say('✓ График '+g+' сохранён','ok');run();
   });
   on('deadXl',()=>{const L=deadStock();const a=[['Магазин','Товар','Остаток','Без продаж, дн.','Другие магазины продали','Сумма','Куда перебросить'],...L.map(x=>[short(x.s),x.it,x.st,x.win,x.net,x.val?Math.round(x.val):'',x.to.map(([t,q])=>short(t)+' — '+q).join('; ')])];const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=[{wch:16},{wch:44},{wch:9},{wch:10},{wch:12},{wch:12},{wch:40}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Залежавшийся товар');saveFile(`Залежавшийся товар ${stamp()}.xlsx`,XLSX.write(wb,{bookType:'xlsx',type:'array'}))});
