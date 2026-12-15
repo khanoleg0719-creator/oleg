@@ -101,6 +101,7 @@ th{font-weight:600;color:var(--mute);font-size:13px;background:var(--bg)}
   <label>Вес старых продаж падает вдвое за, дней<input type="number" id="pHL" min="7" value="30"></label>
   <label>Округление заказа<select id="pRound"><option value="near">До ближайшей кратности</option><option value="up">Всегда вверх</option></select></label>
   <label class="chk"><input type="checkbox" id="pTr" checked>Сначала перемещения, потом заказ</label>
+  <label class="chk"><input type="checkbox" id="pRC" checked>Вычитать остаток основного склада (РЦ) из заказа</label>
  </form>
  <p class="hint">Продажи в день считаются по всей истории в памяти: свежие недели весят больше старых. Норма на магазин = продажи в день × (срок поставки + цикл заказа + страховой запас). Каждый новый период продаж программа сравнивает со своим прогнозом и поправляет расчёт по магазинам, где ошибалась больше чем на 10%. Точность прогноза — по товару в целом по сети.</p>
 </div></section>
@@ -321,7 +322,7 @@ function datesFromName(n){
 }
 
 /* ---------- прогноз продаж по истории ---------- */
-function P(){const g=id=>Math.max(0,+$(id).value||0);return{lead:g('pLead'),cycle:Math.max(1,g('pCycle')),safe:g('pSafe'),max:Math.max(1,g('pMax')),minTr:Math.max(1,g('pMinTr')),mult:Math.max(1,g('pMult')),hl:Math.max(7,g('pHL')),round:$('pRound').value,tr:$('pTr').checked}}
+function P(){const g=id=>Math.max(0,+$(id).value||0);return{lead:g('pLead'),cycle:Math.max(1,g('pCycle')),safe:g('pSafe'),max:Math.max(1,g('pMax')),minTr:Math.max(1,g('pMinTr')),mult:Math.max(1,g('pMult')),hl:Math.max(7,g('pHL')),round:$('pRound').value,tr:$('pTr').checked,useRC:$('pRC').checked}}
 const keysOf=p=>p._k||(Object.defineProperty(p,'_k',{value:new Set(Object.keys(p.sales).map(key)),enumerable:false,configurable:true}),p._k);
 function sameSrc(p,q){
   // один поставщик/источник, если товары в отчётах заметно пересекаются
@@ -403,7 +404,7 @@ function calc(){
   for(const k of items){
     const it=names[k],S=SK[k]||{},r=R[k]||{};
     const d={},st={},need={},exc={};let net=0,netD=0,rc=0;
-    rcs.forEach(x=>rc+=Math.max(0,S[x]||0));
+    if(p.useRC)rcs.forEach(x=>rc+=Math.max(0,S[x]||0));
     for(const s of shops){
       d[s]=r[s]||0;st[s]=Math.max(0,S[s]||0);net+=st[s];netD+=d[s];
       const t=Math.ceil(d[s]*T);need[s]=Math.max(0,t-st[s]);
@@ -686,6 +687,9 @@ $('pCancel').onclick=()=>{up.pending=null;$('pend').hidden=true};
   z.addEventListener('drop',e=>{e.preventDefault();z.classList.remove('on');const f=[...e.dataTransfer.files];if(f.length)takeMany(f)});
 });
 document.querySelectorAll('[role=tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;try{localStorage.setItem('zk-tab',tab)}catch(e){}show()});
+const PIDS=['pLead','pCycle','pSafe','pMax','pMinTr','pMult','pHL','pRound','pTr','pRC'];
+try{const sv=JSON.parse(localStorage.getItem('zk-params')||'{}');PIDS.forEach(i=>{if(sv[i]!=null){const e=$(i);if(e.type==='checkbox')e.checked=sv[i];else e.value=sv[i]}})}catch(e){}
+$('pf').addEventListener('input',()=>{try{const sv={};PIDS.forEach(i=>{const e=$(i);sv[i]=e.type==='checkbox'?e.checked:e.value});localStorage.setItem('zk-params',JSON.stringify(sv))}catch(e){}});
 $('pf').addEventListener('input',run);
 $('closeRep').onclick=()=>{GEN=null;up.fact=null;$('nFact').textContent='Приходная накладная из 1С';tab='learn';run()};
 $('pf').addEventListener('submit',e=>e.preventDefault());
