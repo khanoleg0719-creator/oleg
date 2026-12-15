@@ -428,7 +428,7 @@ function calc(){
     const fromRC=Math.min(rc,rem);let toOrder=rem-fromRC,o=0;
     if(toOrder>0){o=p.round==='up'?Math.ceil(toOrder/mo)*mo:Math.round(toOrder/mo)*mo;if(o===0&&net===0)o=mo}
     if(o||fromRC)dist.push({it,give:alloc(fromRC+o,se,d,shops,md)});
-    order.push({k,it,netD,net,days:netD?net/netD:Infinity,need0,rem,o,mo,md});
+    order.push({k,it,netD,net,rc,fromRC,days:netD?(net+rc)/netD:Infinity,need0,rem,o,mo,md});
   }
   let fact=null;
   if(up.fact){
@@ -471,9 +471,10 @@ const multInput=(k,f,ph)=>`<input class="mi" data-k="${esc(k)}" data-f="${f}" ty
 const views={
   order(){
     const all=$('view').dataset.all==='1',L=res.order.filter(x=>all||x.o);
-    return `<h2>Заказ поставщику</h2><p class="sub">Норма запаса — ${res.T} дн. продаж на магазин. Кратность можно вписать прямо в таблице: заказ пересчитается сразу, а значение сохранится в память. Пустое поле — кратность по умолчанию (${res.p.mult}). ${res.p.tr?'Сначала учтены перемещения между магазинами.':''}</p>
-    <div class="scroll"><table class="stack"><thead><tr><th>Товар</th><th>Продажи/день</th><th>Остаток сети</th><th>Дней запаса</th><th>Не хватает</th><th>${res.p.tr?'После перемещений':'К заказу'}</th><th>Кратность</th><th>Заказ, шт</th></tr></thead><tbody>
-    ${L.map(x=>`<tr><td>${esc(x.it)}</td><td>${x.netD.toFixed(1)}</td><td>${fmt(x.net)}</td><td>${isFinite(x.days)?fmt(x.days):'—'}</td><td>${fmt(x.need0)}</td><td>${fmt(x.rem)}</td><td>${multInput(x.k,'o',res.p.mult)}</td><td class="${x.o?'go':'z'}" data-oq="${esc(x.k)}">${fmt(x.o)}</td></tr>`).join('')||'<tr><td colspan="8">Заказывать нечего — запаса хватает.</td></tr>'}
+    const hasRC=res.order.some(x=>x.rc>0);
+    return `<h2>Заказ поставщику</h2>${res.T>45?`<p class="sub err">Норма запаса ${res.T} дн. — это срок поставки ${res.p.lead} + заказ раз в ${res.p.cycle} + страховой ${res.p.safe}. Для поставщика с поставкой раз в несколько дней это много: проверьте настройки выше.</p>`:''}<p class="sub">Норма запаса — ${res.T} дн. продаж на магазин (поставка ${res.p.lead} + цикл ${res.p.cycle} + страховой ${res.p.safe}).${hasRC?' Остаток на РЦ сначала закрывает нехватку, заказывается только то, чего не хватает и на РЦ.':''} Кратность можно вписать прямо в таблице: заказ пересчитается сразу, а значение сохранится в память. Пустое поле — кратность по умолчанию (${res.p.mult}). ${res.p.tr?'Сначала учтены перемещения между магазинами.':''}</p>
+    <div class="scroll"><table class="stack"><thead><tr><th>Товар</th><th>Продажи/день</th><th>В магазинах</th>${hasRC?'<th>На РЦ</th>':''}<th>Дней запаса${hasRC?' с РЦ':''}</th><th>Не хватает в магазинах</th><th>${res.p.tr?'После перемещений':'Без перемещений'}</th>${hasRC?'<th>Покроет РЦ</th>':''}<th>Кратность</th><th>Заказ, шт</th></tr></thead><tbody>
+    ${L.map(x=>`<tr><td>${esc(x.it)}</td><td>${x.netD.toFixed(1)}</td><td>${fmt(x.net)}</td>${hasRC?`<td>${x.rc?fmt(x.rc):'·'}</td>`:''}<td>${isFinite(x.days)?fmt(x.days):'—'}</td><td>${fmt(x.need0)}</td><td>${fmt(x.rem)}</td>${hasRC?`<td class="${x.fromRC?'':'z'}">${x.fromRC?fmt(x.fromRC):'·'}</td>`:''}<td>${multInput(x.k,'o',res.p.mult)}</td><td class="${x.o?'go':'z'}" data-oq="${esc(x.k)}">${fmt(x.o)}</td></tr>`).join('')||'<tr><td colspan="10">Заказывать нечего — запаса хватает.</td></tr>'}
     </tbody></table></div><button class="ghost more" id="tgAll">${all?'Только к заказу':'Показать все '+res.order.length+' позиций'}</button>`;
   },
   dist(){
@@ -712,7 +713,7 @@ function book(){
   const r=res,wb=XLSX.utils.book_new();
   const add=(n,a)=>{const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=a[0].map((_,i)=>({wch:i?12:42}));XLSX.utils.book_append_sheet(wb,ws,n)};
   if(GEN&&GEN.factOnly){if(r.fact)add('Приход по факту',[['Товар','Заказано','Пришло','Кратность',...r.shops.map(short)],...r.fact.rows.map(x=>[x.it,x.ord==null?'':x.ord,x.q,x.md,...r.shops.map(s=>x.give[s]||'')])]);return XLSX.write(wb,{bookType:'xlsx',type:'array'})}
-  add('Заказ',[['Товар','Продажи/день','Остаток сети','Дней запаса','Не хватает','После перемещений','Кратность','Заказ, шт'],...r.order.filter(x=>x.o).map(x=>[x.it,+x.netD.toFixed(2),x.net,isFinite(x.days)?Math.round(x.days):'',x.need0,x.rem,x.mo,x.o])]);
+  add('Заказ',[['Товар','Продажи/день','В магазинах','На РЦ','Дней запаса с РЦ','Не хватает в магазинах','После перемещений','Покроет РЦ','Кратность','Заказ, шт'],...r.order.filter(x=>x.o).map(x=>[x.it,+x.netD.toFixed(2),x.net,x.rc,isFinite(x.days)?Math.round(x.days):'',x.need0,x.rem,x.fromRC,x.mo,x.o])]);
   add('Распределение заказа',[['Товар',...r.shops.map(short),'Всего'],...r.dist.map(x=>[x.it,...r.shops.map(s=>x.give[s]||''),Object.values(x.give).reduce((a,b)=>a+b,0)])]);
   if(r.fact)add('Приход по факту',[['Товар','Заказано','Пришло','Кратность',...r.shops.map(short)],...r.fact.rows.map(x=>[x.it,x.ord==null?'':x.ord,x.q,x.md,...r.shops.map(s=>x.give[s]||'')])]);
   add('Перемещения',[['Откуда','Куда','Товар','Шт'],...r.trs.slice().sort((a,b)=>(a.from+a.to).localeCompare(b.from+b.to,'ru')).map(t=>[short(t.from),short(t.to),t.it,t.q])]);
