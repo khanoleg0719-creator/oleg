@@ -962,9 +962,10 @@ async function phOne(x){
     const O=ox.getImageData(0,0,w,h),od=O.data,A=ctx.getImageData(0,0,w,h),ad=A.data,N=w*h,fg=new Uint8Array(N);
     const ring=[];for(let x0=0;x0<w;x0+=4){ring.push(x0,(h-1)*w+x0)}for(let y=0;y<h;y+=4){ring.push(y*w,y*w+w-1)}
     const med=k=>{const v=ring.map(p=>od[p*4+k]).sort((a,b)=>a-b);return v[v.length>>1]};const bg=[med(0),med(1),med(2)];
+    const spread=ring.reduce((t,p)=>t+Math.abs(od[p*4]-bg[0])+Math.abs(od[p*4+1]-bg[1])+Math.abs(od[p*4+2]-bg[2]),0)/ring.length,plain=spread<40; // фон однотонный?
     let x0=w,y0=h,x1=-1,y1=-1;
     for(let p=0;p<N;p++)if(ad[p*4+3]>=60){fg[p]=1;const xx=p%w,yy=(p/w)|0;if(xx<x0)x0=xx;if(xx>x1)x1=xx;if(yy<y0)y0=yy;if(yy>y1)y1=yy}
-    if(x1>=0){const mx=Math.round((x1-x0)*0.03),my=Math.round((y1-y0)*0.03);x0=Math.max(0,x0-mx);x1=Math.min(w-1,x1+mx);y0=Math.max(0,y0-my);y1=Math.min(h-1,y1+my);
+    if(x1>=0&&plain){const mx=Math.round((x1-x0)*0.03),my=Math.round((y1-y0)*0.03);x0=Math.max(0,x0-mx);x1=Math.min(w-1,x1+mx);y0=Math.max(0,y0-my);y1=Math.min(h-1,y1+my);
       for(let yy=y0;yy<=y1;yy++)for(let xx=x0;xx<=x1;xx++){const p=yy*w+xx,i=p*4;if(!fg[p]&&Math.abs(od[i]-bg[0])+Math.abs(od[i+1]-bg[1])+Math.abs(od[i+2]-bg[2])>70)fg[p]=1}}
     const out=new Uint8Array(N),st=[];for(let xx=0;xx<w;xx++){st.push(xx,(h-1)*w+xx)}for(let yy=0;yy<h;yy++){st.push(yy*w,yy*w+w-1)}
     while(st.length){const p=st.pop();if(out[p]||fg[p])continue;out[p]=1;const xx=p%w,yy=(p/w)|0;if(xx>0)st.push(p-1);if(xx<w-1)st.push(p+1);if(yy>0)st.push(p-w);if(yy<h-1)st.push(p+w)}
