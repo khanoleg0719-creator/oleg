@@ -904,30 +904,50 @@ $('xl').onclick=async()=>{
 const PH={items:[],pad:6,mode:'bref',busy:false,n:0};
 try{const sv=JSON.parse(localStorage.getItem('zk-ph')||'{}');if(sv.mode&&sv.v===2)PH.mode=sv.mode;if(sv.pad!=null)PH.pad=sv.pad}catch(e){}
 const TFJS='https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.1/dist/transformers.min.js',BREF='onnx-community/BiRefNet_lite-ONNX';
+// варианты запуска точной модели: видеокарта (полная точность), затем процессор. fp16 на WebGPU у BiRefNet падает.
+const BRCFG=[{device:'webgpu',dtype:'fp32'},{device:'wasm',dtype:'fp32',q:'?cpu'}];
+let BRi=(()=>{try{const v=+localStorage.getItem('zk-brcfg');return v>=0&&v<BRCFG.length?v:0}catch(e){return 0}})();
 let BR=null;
 function birefnet(onProg){
-  // точная модель BiRefNet (MIT): на видеокарте через WebGPU, иначе на процессоре
+  // точная модель BiRefNet (MIT)
   if(BR)return BR;
   BR=(async()=>{
-    const T=await import(TFJS);
-    try{T.env.backends.onnx.wasm.wasmPaths=new URL('vendor/ort/',location.href).href}catch(e){}
     const prog=p=>{if(p&&p.status==='progress'&&p.total&&onProg)onProg(p.loaded/p.total)};
-    let model=null,dev='wasm';
-    if(navigator.gpu){try{model=await T.AutoModel.from_pretrained(BREF,{device:'webgpu',dtype:'fp16',progress_callback:prog});dev='webgpu'}catch(e){model=null}}
-    if(!model)model=await T.AutoModel.from_pretrained(BREF,{device:'wasm',dtype:'fp32',progress_callback:prog});
+    let model=null,err=null,T=null;
+    while(BRi<BRCFG.length){
+      const c=BRCFG[BRi];
+      if(c.device==='webgpu'){let ad=null;try{ad=navigator.gpu&&await navigator.gpu.requestAdapter()}catch(e){}if(!ad){BRi++;continue}}
+      try{
+        // процессорный вариант грузим отдельной копией движка: неудача видеокарты не должна ему мешать
+        T=await import(TFJS+(c.q||''));
+        try{T.env.backends.onnx.wasm.wasmPaths=new URL('vendor/ort/',location.href).href}catch(e){}
+        model=await T.AutoModel.from_pretrained(BREF,{device:c.device,dtype:c.dtype,progress_callback:prog});break
+      }catch(e){err=e;BRi++}
+    }
+    if(!model)throw err||Error('модель не загрузилась');
     const proc=await T.AutoProcessor.from_pretrained(BREF);
-    return{T,model,proc,dev};
+    return{T,model,proc,dev:BRCFG[BRi].device};
   })().catch(e=>{BR=null;throw e});
   return BR;
 }
 async function birefMask(file,w,h,onProg){
-  const{T,model,proc}=await birefnet(onProg);
-  const img=await T.RawImage.fromBlob(file);
-  const{pixel_values}=await proc(img);
-  const out=await model({input_image:pixel_values});
-  const t=out.output_image||Object.values(out)[0];
-  const m=await T.RawImage.fromTensor(t[0].sigmoid().mul(255).to('uint8')).resize(w,h);
-  return m.data;
+  for(;;){
+    const{T,model,proc,dev}=await birefnet(onProg);
+    try{
+      const img=await T.RawImage.fromBlob(file);
+      const{pixel_values}=await proc(img);
+      const out=await model({input_image:pixel_values});
+      const t=out.output_image||Object.values(out)[0];
+      const m=await T.RawImage.fromTensor(t[0].sigmoid().mul(255).to('uint8')).resize(w,h);
+      return m.data;
+    }catch(e){
+      // не сработало на этом устройстве — пробуем следующий вариант и запоминаем его
+      if(BRi>=BRCFG.length-1)throw e;
+      try{model.dispose&&model.dispose()}catch(_){}
+      BRi++;BR=null;try{localStorage.setItem('zk-brcfg',BRi)}catch(_){}
+      console.warn('BiRefNet: '+dev+' не сработал, переключаюсь',e);
+    }
+  }
 }
 const BGDATA='https://staticimgly.com/@imgly/background-removal-data/1.4.5/dist/';
 let bgP=null;const bgLib=()=>bgP||(bgP=import(new URL('vendor/bgremoval.mjs',location.href).href).catch(e=>{bgP=null;throw Error('Не загрузился модуль удаления фона — нужен интернет')}));
