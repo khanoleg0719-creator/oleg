@@ -69,6 +69,18 @@ section.up{padding-top:18px}
 .mem .warn{font-weight:600;color:#a3102a}
 .err{color:#c0172b;font-weight:600}
 .ok{color:var(--emd);font-weight:600}
+.cfm{border:2px solid var(--em);border-radius:16px;padding:18px;margin:12px 0;background:var(--card);display:grid;gap:12px}
+.cfm[hidden]{display:none}
+.cfm h3{margin:0;font-size:20px}.cfm>p{margin:0;color:var(--mute);font-size:14px}
+.cfi{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--bg);display:grid;gap:8px}
+.cfi.off{opacity:.5}
+.cfi .t{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline}.cfi .t b{font-size:16px}.cfi .t span{font-size:14px;color:var(--mute)}
+.cfi .f{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end}
+.cfi label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+.cfi input[type=text],.cfi input[type=date]{min-height:42px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;background:var(--card);color:var(--ink)}
+.cfi input[type=text]{width:190px;text-transform:uppercase}
+.cfi .n{font-size:13px;color:var(--mute)}.cfi .n.err{color:#c0172b}.cfi .n.ok{color:var(--emd)}
+.cfm .bt{display:flex;gap:10px;flex-wrap:wrap}
 .pend{background:var(--card);border-bottom:1px solid var(--line);padding:16px 0}
 .pend form{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
 .pend label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:4px}
@@ -79,6 +91,7 @@ section.up{padding-top:18px}
 <section class="wrap up">
  <label class="drop1" id="dAll"><input type="file" id="fAll" accept=".xlsx,.xls" multiple><b>＋ Загрузить файлы</b><span>Перетащите сюда отчёты 1С (остатки, продажи), приходную накладную или справочник поставщика. Можно несколько сразу — программа сама разберёт.</span></label>
  <p id="memText" class="memt"></p><div id="msg"></div>
+ <div id="cfm" class="cfm" hidden></div>
  <div hidden><label id="dStock"><input type="file" id="fStock"><span id="nStock"></span></label><label id="dSales"><input type="file" id="fSales"><span id="nSales"></span></label><label id="dFact"><input type="file" id="fFact"><span id="nFact"></span></label></div>
 </section>
 
@@ -949,6 +962,87 @@ async function takeMany(files){
     try{const bytes=new Uint8Array(await f.arrayBuffer());const r=rows(bytes);const a=parseAny(r);if(a.k==='catalog'){say('Читаю справочник и фото: '+f.name);a.p=await parseCatalog(bytes,f.name)}items.push({name:f.name,bytes,...a})}
     catch(e){bad.push(f.name+': '+e.message)}
   }
+  if(!items.length){report([],bad);return}
+  confirmUpload(items,bad);
+}
+/* ---------- подтверждение загрузки: поставщик, период продаж, дата остатков ---------- */
+let CF=null;
+const grpClean=v=>{const w=String(v||'').normalize('NFC').toUpperCase().trim().replace(/[_.\-()]+/g,' ').split(/\s+/).filter(Boolean);return w.join('·')};
+const grpOk=g=>!!g&&/[A-Za-zА-Яа-яЁё]{3,}/.test(g)&&!STOPW.test(g)&&grpOf(g)===g;
+function guessGrp(keys,fname){
+  // поставщик по товарам, которые программа уже знает; иначе — по названию файла
+  const c={};let n=0;for(const k of keys){n++;const pk=PK(k);const g=(pk&&pk.grp)||(res&&res.IG&&res.IG[k]);if(g&&g!=='БЕЗ ГРУППЫ')c[g]=(c[g]||0)+1}
+  const best=Object.keys(c).sort((a,b)=>c[b]-c[a])[0];
+  if(best&&c[best]/Math.max(1,n)>=0.3)return{g:best,how:`по товарам: ${c[best]} из ${n} уже знакомы программе`};
+  const f=grpOf(fname);return f!=='БЕЗ ГРУППЫ'?{g:f,how:'по названию файла — проверьте'}:{g:'',how:'не определён — впишите'};
+}
+const KN={stockA:'Остатки',stockB:'Остатки',salesA:'Продажи',salesB:'Продажи',fact:'Приходная накладная',mult:'Справочник кратностей',catalog:'Справочник поставщика'};
+function confirmUpload(items,bad){
+  const groups=[...new Set([...Object.values((res&&res.IG)||{}),...Object.values(PROD).map(p=>p.grp)].filter(g=>g&&g!=='БЕЗ ГРУППЫ'))].sort();
+  CF={items:items.map((g,i)=>{
+    const o={i,g,on:true,kind:g.k.startsWith('sales')?'sales':g.k.startsWith('stock')?'stock':g.k};
+    if(o.kind==='sales'){const K=Object.keys(g.p.sales).map(key);const x=guessGrp(K,g.name);o.grp=x.g;o.how=x.how;const d=datesFromName(g.name)||{};o.from=d.from||'';o.to=d.to||'';
+      let q=0;for(const it in g.p.sales)for(const st in g.p.sales[it])q+=g.p.sales[it][st];o.info=`${K.length} товаров · ${g.p.stores.length} магазинов · продано ${fmt(q)} шт`}
+    else if(o.kind==='stock'){const K=Object.keys(g.p.data).map(key);const x=guessGrp(K,g.name);o.grp=x.g;o.how=x.how;o.date=dateFromName(g.name)||iso(new Date());o.info=`${K.length} позиций · ${g.p.stores.length} складов и магазинов`}
+    else if(o.kind==='catalog'){const x=guessGrp(g.p.items.map(it=>key(it.name)),g.name);o.grp=x.g;o.how=x.how;o.info=`${g.p.items.length} товаров · с фото ${g.p.items.filter(x=>x.img).length}`}
+    else if(o.kind==='fact'){o.info=`${(g.p.doc||'').replace(/\.$/,'')}${g.p.sup?' · '+g.p.sup:''} · ${g.p.items.length} позиций · ${fmt(g.p.items.reduce((a,x)=>a+x.q,0))} шт`}
+    else o.info=`кратности для ${Object.keys(g.p).length} товаров`;
+    return o;
+  }),bad,groups};
+  cfDraw();
+}
+function cfNote(o){
+  const t=iso(new Date());
+  if(o.kind==='sales'){
+    if(!grpOk(o.grp))return['err','Впишите поставщика — одно слово, минимум 3 буквы'];
+    if(!o.from||!o.to)return['err','Укажите период продаж'];if(o.to<o.from)return['err','Конец периода раньше начала'];if(o.to>t)return['err','Период заканчивается в будущем'];
+    const nm=cfName(o);if(DRV.files&&DRV.files.some(f=>f.name===nm))return['','Такой период этого поставщика уже есть — файл заменит прежний'];
+    const ov=DB.periods.filter(p=>grpOf(p.file)===o.grp&&!(p.to<o.from||p.from>o.to));
+    return ov.length?['',`Пересекается с ${ov.map(p=>ru(p.from)+'–'+ru(p.to)).join(', ')} — программа скорректирует старый период`]:['ok',`Новый период ${daysOf({from:o.from,to:o.to})} дн.`];
+  }
+  if(o.kind==='stock'){
+    if(!grpOk(o.grp))return['err','Впишите поставщика — одно слово, минимум 3 буквы'];if(!o.date)return['err','Укажите дату остатков'];if(o.date>t)return['err','Дата остатков в будущем'];
+    const S=DB.stock;let last=null;if(S&&S.src)for(const k in S.src)if(S.src[k]===o.grp){const d=(S.dates||{})[k];if(d&&(!last||d>last))last=d}
+    return last&&last>o.date?['err',`В памяти уже есть остатки ${o.grp} новее — на ${ru(last)}. Старые остатки не заменят их`]:['ok',last?`Заменят остатки на ${ru(last)}`:'Первые остатки этого поставщика'];
+  }
+  if(o.kind==='catalog')return grpOk(o.grp)?['ok','Фото и кратность попадут в заказ этого поставщика']:['err','Впишите поставщика — одно слово, минимум 3 буквы'];
+  if(o.kind==='fact')return['ok','Распределю по магазинам сразу после подтверждения'];
+  return['ok',''];
+}
+const dmy=s=>{const [y,m,d]=s.split('-');return d+'.'+m+'.'+y};
+function cfName(o){return o.kind==='sales'?`${o.grp}_продажи_${dmy(o.from)}-${dmy(o.to)}.xlsx`:o.kind==='stock'?`${o.grp}_остатки_${dmy(o.date)}.xlsx`:o.g.name}
+function cfDraw(){
+  const box=$('cfm');if(!CF){box.hidden=true;box.innerHTML='';return}
+  const L=CF.items;
+  box.innerHTML=`<h3>Проверьте файлы перед загрузкой</h3><p>Программа угадала, что в файлах. Поправьте поставщика и даты, если нужно, и подтвердите. Ничего не сохранится, пока вы не нажмёте «Подтвердить».</p>
+  <datalist id="cfGrp">${CF.groups.map(g=>`<option value="${esc(g)}">`).join('')}</datalist>
+  ${L.map(o=>{const [c,n]=cfNote(o);return `<div class="cfi${o.on?'':' off'}" data-cf="${o.i}"><div class="t"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-cfon ${o.on?'checked':''}><b>${esc(KN[o.g.k]||o.g.k)}</b></label><span>${esc(o.g.name)}</span><span>${esc(o.info)}</span></div>
+    ${o.on&&['sales','stock','catalog'].includes(o.kind)?`<div class="f"><label>Поставщик<input type="text" list="cfGrp" data-cff="grp" value="${esc(o.grp)}" placeholder="например ZARREZ"></label>
+      ${o.kind==='sales'?`<label>Продажи с<input type="date" data-cff="from" value="${o.from}"></label><label>по<input type="date" data-cff="to" value="${o.to}"></label>`:''}
+      ${o.kind==='stock'?`<label>Остатки на<input type="date" data-cff="date" value="${o.date}"></label>`:''}</div><div class="n">Поставщик: ${esc(o.how)}</div>`:''}
+    ${o.on?`<div class="n ${c}">${esc(n)}</div>`:'<div class="n">Не загружать</div>'}</div>`}).join('')}
+  ${CF.bad.length?`<div class="n err">Не прочитаны: ${esc(CF.bad.join('; '))}</div>`:''}
+  <div class="bt"><button id="cfOk">Подтвердить и загрузить</button><button class="ghost" id="cfNo">Отмена</button></div>`;
+  box.hidden=false;
+  box.querySelectorAll('.cfi').forEach(el=>{const o=L[+el.dataset.cf];
+    el.querySelector('[data-cfon]').onchange=e=>{o.on=e.target.checked;cfDraw()};
+    el.querySelectorAll('[data-cff]').forEach(inp=>inp.onchange=()=>{const f=inp.dataset.cff;o[f]=f==='grp'?grpClean(inp.value):inp.value;if(f==='grp')o.how='вписан вручную';cfDraw()});
+  });
+  $('cfNo').onclick=()=>{CF=null;cfDraw();say('Загрузка отменена')};
+  $('cfOk').onclick=cfApply;
+  box.scrollIntoView({block:'nearest'});
+}
+async function cfApply(){
+  const L=CF.items.filter(o=>o.on);
+  const wrong=L.filter(o=>cfNote(o)[0]==='err');
+  if(wrong.length){say('Исправьте отмеченные красным: '+wrong.map(o=>o.g.name).join(', '),'err');return}
+  const bad=CF.bad,items=[];
+  for(const o of L){const g=o.g;
+    if(o.kind==='sales'||o.kind==='stock'){g.orig=g.name;g.name=cfName(o);g.kk=true}
+    if(o.kind==='catalog')g.p.grp=o.grp;
+    items.push(g);
+  }
+  CF=null;cfDraw();if(!items.length){say('Ничего не выбрано');return}
   for(const g of items)if(g.k==='catalog'&&!DRV.on){
     DB.products=DB.products||{};let ph=0;
     for(const it of g.p.items){const k=key(it.name);const o=DB.products[k]=DB.products[k]||{};o.name=it.name;o.grp=g.p.grp;if(it.mult)o.mult=it.mult;if(it.img){const t=await thumb(it.img);if(t){o.url=await blobURL(t);ph++}}}
