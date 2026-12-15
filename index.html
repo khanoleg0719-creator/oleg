@@ -539,15 +539,18 @@ function calc(){
   const linked=new Set(Object.keys(names));for(const k in names){const a=DB.aliases&&DB.aliases[k];if(a)linked.add(a)}
   const NODATA=new Set();
   for(const k in PROD)if(!linked.has(k)){names[k]=String(PROD[k].name).split('\n')[0];IG[k]=PROD[k].grp||'БЕЗ ГРУППЫ';NODATA.add(k)}
+  // магазины поставщика: те, что есть в его отчётах продаж; если продажи только по части филиалов — считаем только их
+  const SG={};V.periods.forEach(q=>{const c={};for(const it in q.sales){const g=IG[key(it)];if(g)c[g]=(c[g]||0)+1}const g=Object.keys(c).sort((a,b)=>c[b]-c[a])[0]||grpOf(q.file);const set=SG[g]=SG[g]||new Set();(q.stores||[]).forEach(x=>{if(!isRC(x))set.add(x)})});
+  const SHC={};const shopsOf=g=>SHC[g]||(SHC[g]=SG[g]&&SG[g].size?shops.filter(x=>SG[g].has(x)):shops);
   const items=Object.keys(names).filter(k=>!GEN||!GEN.groups||GEN.groups.includes(IG[k])).sort((a,b)=>names[a].localeCompare(names[b],'ru'));
   const NORM={};const Tof=g=>NORM[g]||(NORM[g]=normOf(g,p));
   const order=[],dist=[],trs=[],cov={},stEff={},rate={};
   shops.forEach(s=>cov[s]={d:0,st:0,zero:0,dead:0});
   for(const k of items){
-    const it=names[k],S=SK[k]||{},r=R[k]||{},T=Tof(IG[k]).T;
+    const it=names[k],S=SK[k]||{},r=R[k]||{},T=Tof(IG[k]).T,sh=shopsOf(IG[k]);
     const d={},st={},need={},exc={};let net=0,netD=0,rc=0;
     if(p.useRC)rcs.forEach(x=>rc+=Math.max(0,S[x]||0));
-    for(const s of shops){
+    for(const s of sh){
       d[s]=r[s]||0;st[s]=Math.max(0,S[s]||0);net+=st[s];netD+=d[s];
       const t=Math.ceil(d[s]*T);need[s]=Math.max(0,t-st[s]);
       exc[s]=Math.max(0,Math.floor(st[s]-Math.max(t,d[s]*p.max)));
@@ -556,10 +559,10 @@ function calc(){
     const need0=Object.values(need).reduce((a,b)=>a+b,0);
     const se={...st};
     if(p.tr){
-      for(const s of shops.slice().sort((a,b)=>need[b]-need[a])){
+      for(const s of sh.slice().sort((a,b)=>need[b]-need[a])){
         while(need[s]>=p.minTr){
           let src=null;const used=x=>trs.some(t=>t.it===it&&t.from===x&&t.to===s);
-          for(const x of shops){if(x===s||exc[x]<p.minTr)continue;if(src===null||(used(x)&&!used(src))||(used(x)===used(src)&&exc[x]>exc[src]))src=x}
+          for(const x of sh){if(x===s||exc[x]<p.minTr)continue;if(src===null||(used(x)&&!used(src))||(used(x)===used(src)&&exc[x]>exc[src]))src=x}
           const q=src?Math.min(need[s],exc[src]):0;if(q<p.minTr)break;
           need[s]-=q;exc[src]-=q;se[s]+=q;se[src]-=q;trs.push({it,from:src,to:s,q});
         }
@@ -570,7 +573,7 @@ function calc(){
     const m=DB.mult[k]||{},pm=(PK(k)&&PK(k).mult)||0,mo=m.o||pm||p.mult,md=m.d||mo;
     const fromRC=Math.min(rc,rem);let toOrder=rem-fromRC,o=0;
     if(toOrder>0){o=p.round==='up'?Math.ceil(toOrder/mo)*mo:Math.round(toOrder/mo)*mo;if(o===0&&net===0)o=mo}
-    if(o||fromRC)dist.push({it,give:alloc(fromRC+o,se,d,shops,md)});
+    if(o||fromRC)dist.push({it,give:alloc(fromRC+o,se,d,sh,md)});
     order.push({k,it,nd:NODATA.has(k),netD,net,rc,fromRC,days:netD?(net+rc)/netD:Infinity,need0,rem,o,mo,md,T});
   }
   const facts=[],carry={};
@@ -582,15 +585,15 @@ function calc(){
     const ordOf=k=>om?(om.items[k]?om.items[k].q:null):(DB.lastOrder&&DB.lastOrder.items[k]!=null?DB.lastOrder.items[k]:null);
     const rows=F0.p.items.map(x=>{
       const k=key(x.it),m=DB.mult[k]||{},md=m.d||m.o||(PK(k)&&PK(k).mult)||p.mult;
-      const d=rate[k]||Object.fromEntries(shops.map(s=>[s,0]));
-      const se=carry[k]||(carry[k]={...(stEff[k]||Object.fromEntries(shops.map(s=>[s,Math.max(0,(SK[k]||{})[s]||0)])))});
-      const give=alloc(x.q,se,d,shops,md);for(const s in give)se[s]=(se[s]||0)+give[s];
+      const sh=shopsOf(IG[k]||fg),d=rate[k]||Object.fromEntries(sh.map(s=>[s,0]));
+      const se=carry[k]||(carry[k]={...(stEff[k]||Object.fromEntries(sh.map(s=>[s,Math.max(0,(SK[k]||{})[s]||0)])))});
+      const give=alloc(x.q,se,d,sh,md);for(const s in give)se[s]=(se[s]||0)+give[s];
       return{...x,k,md,known:!!R[k],ord:ordOf(k),give};
     });
     facts.push({name:F0.name,...F0.p,grp:fg,om,omDate:om?String(om.created_at).slice(0,10):(DB.lastOrder&&DB.lastOrder.date),hasOrd:!!(om||DB.lastOrder),rows});
   }
   const fact=facts[0]||null;
-  return{p,T,shops,order,dist,trs,cov,fact,facts,V,IG,NORM,rate,SK,rcs,names};
+  return{p,T,shops,shopsOf,SG,order,dist,trs,cov,fact,facts,V,IG,NORM,rate,SK,rcs,names};
 }
 
 /* ---------- вывод ---------- */
@@ -651,12 +654,12 @@ function supRating(D){
 }
 function deadStock(){
   // в магазине есть остаток, но за последние ~30 дней там не продано ни одной штуки, а другие магазины продают
-  const r=res,V=r.V,shops=r.shops,last={},sales={},win={};
+  const r=res,V=r.V,last={},sales={},win={};
   V.periods.forEach(q=>{for(const it in q.sales){const k=key(it);if(!last[k]||q.to>last[k])last[k]=q.to}});
   V.periods.forEach(q=>{const used=new Set();for(const it in q.sales){const k=key(it);if(q.to<addDays(last[k],-30))continue;if(!used.has(k)){used.add(k);win[k]=(win[k]||0)+daysOf(q)}const o=sales[k]=sales[k]||{};for(const s in q.sales[it])o[s]=(o[s]||0)+q.sales[it][s]}});
   const out=[];
   for(const k in r.SK){
-    if(!(win[k]>=14))continue;const S=r.SK[k],sl=sales[k]||{},it=r.names[k]||k;
+    if(!(win[k]>=14))continue;const S=r.SK[k],sl=sales[k]||{},it=r.names[k]||k,shops=r.shopsOf(r.IG[k]);
     for(const s of shops){
       const st=Math.max(0,S[s]||0);if(st<1||(sl[s]||0)>0)continue;
       const others=shops.filter(x=>x!==s&&(sl[x]||0)>0);if(!others.length)continue;
@@ -670,12 +673,12 @@ function deadStock(){
 }
 function shelfGaps(r){
   // товар продаётся, а в магазине ноль: упущенные продажи в день
-  const L=[];for(const x of r.order){const S=r.SK[x.k]||{},d=r.rate[x.k]||{};for(const s of r.shops){if((d[s]||0)>=0.05&&!(S[s]>0))L.push({k:x.k,it:x.it,s,d:d[s],val:d[s]*priceOf(x.k)})}}
+  const L=[];for(const x of r.order){const S=r.SK[x.k]||{},d=r.rate[x.k]||{};for(const s of r.shopsOf(r.IG[x.k])){if((d[s]||0)>=0.05&&!(S[s]>0))L.push({k:x.k,it:x.it,s,d:d[s],val:d[s]*priceOf(x.k)})}}
   return L.sort((a,b)=>b.d-a.d);
 }
 function overStock(r){
   // запас больше чем на «Максимум дней» при текущих продажах
-  const L=[];for(const x of r.order){const S=r.SK[x.k]||{},d=r.rate[x.k]||{};for(const s of r.shops){const st=Math.max(0,S[s]||0),dd=d[s]||0;if(!st||!dd)continue;const ex=Math.floor(st-dd*Math.max(r.p.max,x.T||r.T));if(ex>0)L.push({k:x.k,it:x.it,s,ex,val:ex*priceOf(x.k)})}}
+  const L=[];for(const x of r.order){const S=r.SK[x.k]||{},d=r.rate[x.k]||{};for(const s of r.shopsOf(r.IG[x.k])){const st=Math.max(0,S[s]||0),dd=d[s]||0;if(!st||!dd)continue;const ex=Math.floor(st-dd*Math.max(r.p.max,x.T||r.T));if(ex>0)L.push({k:x.k,it:x.it,s,ex,val:ex*priceOf(x.k)})}}
   return L.sort((a,b)=>b.val-a.val||b.ex-a.ex);
 }
 const multInput=(k,f,ph)=>`<input class="mi" data-k="${esc(k)}" data-f="${f}" type="number" min="1" inputmode="numeric" value="${(DB.mult[k]||{})[f]||''}" placeholder="${ph}" aria-label="Кратность">`;
@@ -755,7 +758,7 @@ const views={
     </tbody></table></div>`;
   },
   cov(){
-    const L=res.shops.map(s=>({s,...res.cov[s],days:res.cov[s].d?res.cov[s].st/res.cov[s].d:Infinity})).sort((a,b)=>b.days-a.days);
+    const L=res.shops.filter(s=>res.cov[s].d>0||res.cov[s].st>0).map(s=>({s,...res.cov[s],days:res.cov[s].d?res.cov[s].st/res.cov[s].d:Infinity})).sort((a,b)=>b.days-a.days);
     const mx=Math.max(...L.filter(x=>isFinite(x.days)).map(x=>x.days),1);
     return `<h2>Запас по магазинам</h2><p class="sub">На сколько дней продаж хватит текущего остатка. Розовым — больше ${res.p.max} дн. «Поправка» — чему программа научилась: если магазин стабильно продаёт больше прогноза, поправка выше 1.</p>
     <div class="scroll"><table class="stack"><thead><tr><th>Магазин</th><th>Продажи/день</th><th>Остаток</th><th>Дней запаса</th><th>Нулей при продажах</th><th>Без продаж, шт</th><th>Поправка</th></tr></thead><tbody>
@@ -998,6 +1001,9 @@ function cfNote(o){
     if(!o.from||!o.to)return['err','Укажите период продаж'];if(o.to<o.from)return['err','Конец периода раньше начала'];if(o.to>t)return['err','Период заканчивается в будущем'];
     const nm=cfName(o);if(DRV.files&&DRV.files.some(f=>f.name===nm))return['','Такой период этого поставщика уже есть — файл заменит прежний'];
     const ov=DB.periods.filter(p=>grpOf(p.file)===o.grp&&!(p.to<o.from||p.from>o.to));
+    const all=(res&&res.shops)||[],mine=o.g.p.stores.filter(x=>!isRC(x)),part=all.length&&mine.length<all.length?` Продажи по ${mine.length} магазинам из ${all.length}: заказ, перемещения и распределение ${o.grp} будут только по ним.`:'';
+    if(ov.length)return['',`Пересекается с ${ov.map(p=>ru(p.from)+'–'+ru(p.to)).join(', ')} — программа скорректирует старый период.`+part];
+    if(part)return['',`Новый период ${daysOf({from:o.from,to:o.to})} дн.`+part];
     return ov.length?['',`Пересекается с ${ov.map(p=>ru(p.from)+'–'+ru(p.to)).join(', ')} — программа скорректирует старый период`]:['ok',`Новый период ${daysOf({from:o.from,to:o.to})} дн.`];
   }
   if(o.kind==='stock'){
