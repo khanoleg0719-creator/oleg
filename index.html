@@ -144,6 +144,19 @@ section.up{padding-top:18px}
 .panel h3{font-size:18px;margin:28px 0 8px}
 .panel .sub{color:var(--mute);margin:0 0 14px;font-size:15px;max-width:90ch}
 td.z{color:var(--mute)}
+.phz{display:grid;gap:4px;border:2px dashed var(--em);border-radius:14px;padding:18px 20px;cursor:pointer;background:var(--card);margin:0 0 12px}
+.phz.on{background:light-dark(#e9f7f0,#0d2d20)}
+.phz b{font-size:17px;color:var(--emd)}.phz span{font-size:14px;color:var(--mute)}
+.phz input{position:absolute;opacity:0;width:1px;height:1px}
+.phopt{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:0 0 14px;font-size:15px}
+.phopt select,.phopt input[type=number]{min-height:40px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;background:var(--card);color:var(--ink)}
+.phgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:12px}
+.phc{border:1.5px solid var(--line);border-radius:14px;padding:10px;display:grid;gap:8px;background:var(--bg)}
+.phc .pair{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.phc img{width:100%;aspect-ratio:1;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px}
+.phc input{min-height:36px;border:1.5px solid var(--line);border-radius:8px;padding:0 8px;font-size:14px;background:var(--card);color:var(--ink)}
+.phc .st{font-size:13px;color:var(--mute)}
+.phc .bt{display:flex;gap:6px;flex-wrap:wrap}.phc .bt button{min-height:34px;padding:0 10px;font-size:13px}
 img.ph{width:48px;height:48px;object-fit:contain;border-radius:8px;background:#fff;border:1px solid var(--line);vertical-align:middle}
 td.pc{width:60px;padding:4px 6px}
 td.pc,th.pc{min-width:0!important;width:64px}
@@ -185,6 +198,7 @@ tr.route td{background:var(--card);font-weight:600;text-align:left}
   <button role="tab" data-t="learn">Поставщики</button>
   <button role="tab" data-t="match">Сопоставление</button>
   <button role="tab" data-t="mul">Кратности</button>
+  <button role="tab" data-t="photo">Фото для вендоров</button>
   <span class="sp"></span>
   <button id="xl">Скачать Excel</button>
  </div>
@@ -614,6 +628,13 @@ const views={
       return `<tr><td>${esc(x.it)}${auto?' <span class="ok">· предложено</span>':''}</td><td><select class="mt" data-k="${esc(x.k)}"><option value="">— не выбрано —</option>${(cur&&!sg.some(z=>z.c.k===cur)?[{c:{k:cur,n:(PROD[cur]||{}).name||cur}}]:[]).concat(sg).map(z=>`<option value="${esc(z.c.k)}" ${z.c.k===pre?'selected':''}>${esc(z.c.n.split('\n')[0])}</option>`).join('')}<option value="__none">— нет в справочнике —</option><option value="__other">Другой товар…</option></select><input class="mto" data-k="${esc(x.k)}" list="catlist" placeholder="Начните вводить название" hidden></td><td class="pc" data-pv="${esc(x.k)}">${pre&&PROD[pre]&&PROD[pre].url?`<img class="ph" src="${esc(PROD[pre].url)}" alt="">`:''}</td></tr>`}).join('')}
     </tbody></table></div>`:'<div class="empty">Все товары сопоставлены.</div>'}`;
   },
+  photo(){
+    return `<h2>Фото для вендоров</h2><p class="sub">Загрузите фото товаров — программа уберёт фон, поставит товар по центру на белый фон 800×800 и подготовит JPG для Uzum Tezkor и Yandex Eats. Фото обрабатываются прямо в браузере и никуда не отправляются.</p>
+    <label class="phz" id="phZone"><input type="file" id="phIn" accept="image/*" multiple><b>＋ Добавить фото</b><span>JPG, PNG, WEBP · можно сразу много</span></label>
+    <div class="phopt"><label>Фон: <select id="phMode"><option value="ai">Убрать фон (ИИ)</option><option value="simple">Однотонный фон — заменить на белый</option><option value="none">Оставить фон, только 800×800</option></select></label><label>Отступ от края, %: <input type="number" id="phPad" min="0" max="25" value="${PH.pad}" style="width:80px"></label>
+    <button id="phZip" ${PH.items.some(x=>x.out)?'':'disabled'}>Скачать все (ZIP)</button><button class="ghost" id="phClear" ${PH.items.length?'':'hidden'}>Очистить</button><span id="phStat" class="sub" style="margin:0"></span></div>
+    <div class="phgrid" id="phGrid">${PH.items.map(phCard).join('')}</div>`;
+  },
   learn(){
     const V=res.V,G={},IG=res.IG;const mk=g=>G[g]=G[g]||{per:new Set(),from:'9',to:'0',items:new Set(),stock:null,acc:null,ph:0};
     V.periods.forEach((p,i)=>{for(const it in p.sales){const k=key(it),g=IG[k]||grpOf(p.file),x=mk(g);x.items.add(k);x.per.add(i);if(p.from<x.from)x.from=p.from;if(p.to>x.to)x.to=p.to}});
@@ -646,7 +667,7 @@ const views={
 
 function show(){
   const mode=GEN?(GEN.factOnly?'fact':'rep'):'learn';
-  const allow=mode==='learn'?['learn','match','mul']:mode==='fact'?['fact']:['order','dist','tr','cov',...(res.fact?['fact']:[])];
+  const allow=mode==='learn'?['learn','match','mul','photo']:mode==='fact'?['fact']:['order','dist','tr','cov',...(res.fact?['fact']:[])];
   if(!allow.includes(tab))tab=allow[0];
   document.querySelectorAll('[role=tab]').forEach(b=>b.hidden=!allow.includes(b.dataset.t));
   $('xl').hidden=mode==='learn';$('closeRep').hidden=mode==='learn';
@@ -655,6 +676,7 @@ function show(){
   document.querySelectorAll('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
   $('view').innerHTML=views[tab]();
   const on=(id,f)=>{const e=$(id);if(e)e.onclick=f};
+  if(tab==='photo')phBind();
   on('mtAll',()=>{$('view').dataset.mo=$('view').dataset.mo==='all'?'':'all';show()});
   const pv=(k,v)=>{const c=document.querySelector(`[data-pv="${CSS.escape(k)}"]`);if(c)c.innerHTML=v&&PROD[v]&&PROD[v].url?`<img class="ph" src="${esc(PROD[v].url)}" alt="">`:''};
   document.querySelectorAll('select.mt').forEach(sl=>sl.onchange=()=>{const inp=sl.nextElementSibling;inp.hidden=sl.value!=='__other';if(!inp.hidden)inp.focus();pv(sl.dataset.k,sl.value)});
@@ -877,6 +899,97 @@ $('xl').onclick=async()=>{
   const ok=await saveFile(`Заказ и распределение ${stamp()}.xlsx`,buf);
   if(ok&&!demo()&&GEN&&!GEN.factOnly){const items={};res.order.forEach(x=>{if(x.o)items[x.k]=x.o});DB.lastOrder={date:iso(new Date()),items};dbPut()}
 };
+
+/* ---------- Фото для вендоров ---------- */
+const PH={items:[],pad:6,mode:'ai',busy:false,n:0};
+try{const sv=JSON.parse(localStorage.getItem('zk-ph')||'{}');if(sv.mode)PH.mode=sv.mode;if(sv.pad!=null)PH.pad=sv.pad}catch(e){}
+const BGDATA='https://cdn.jsdelivr.net/npm/@imgly/background-removal-data@1.4.5/dist/';
+let bgP=null;const bgLib=()=>bgP||(bgP=import(new URL('vendor/bgremoval.mjs',location.href).href).catch(e=>{bgP=null;throw Error('Не загрузился модуль удаления фона — нужен интернет')}));
+let zipP=null;const zipLib=()=>zipP||(zipP=new Promise((ok,no)=>{if(window.JSZip)return ok(window.JSZip);const t=document.createElement('script');t.src='https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';t.onload=()=>ok(window.JSZip);t.onerror=()=>{zipP=null;no(Error('Не загрузился модуль ZIP'))};document.head.appendChild(t)}));
+const baseName=n=>String(n).replace(/\.[^.]+$/,'').replace(/[\\/:*?"<>|]+/g,' ').trim()||'фото';
+function phCard(x){return `<div class="phc" data-id="${x.id}"><div class="pair"><img src="${esc(x.src)}" alt="до"><img src="${esc(x.out||'')}" alt="${x.out?'после':''}"></div><input value="${esc(x.name)}" data-nm="${x.id}" aria-label="Имя файла"><div class="st">${esc(x.st)}</div><div class="bt"><button class="ghost" data-dl="${x.id}" ${x.out?'':'disabled'}>Скачать</button><button class="ghost" data-redo="${x.id}">Обработать заново</button><button class="ghost" data-rm="${x.id}">Убрать</button></div></div>`}
+function phRefresh(id){const x=PH.items.find(i=>i.id===id);const c=document.querySelector(`.phc[data-id="${id}"]`);if(x&&c){c.outerHTML=phCard(x);phBindCards()}const z=$('phZip');if(z)z.disabled=!PH.items.some(i=>i.out);const st=$('phStat');if(st){const d=PH.items.filter(i=>i.out).length;st.textContent=PH.items.length?`готово ${d} из ${PH.items.length}`:''}}
+function phBindCards(){
+  document.querySelectorAll('[data-nm]').forEach(i=>i.onchange=()=>{const x=PH.items.find(z=>z.id==i.dataset.nm);if(x)x.name=baseName(i.value)});
+  document.querySelectorAll('[data-dl]').forEach(b=>b.onclick=async()=>{const x=PH.items.find(z=>z.id==b.dataset.dl);if(x&&x.blob)saveFile(x.name+'.jpg',new Uint8Array(await x.blob.arrayBuffer()),'image/jpeg')});
+  document.querySelectorAll('[data-redo]').forEach(b=>b.onclick=()=>{const x=PH.items.find(z=>z.id==b.dataset.redo);if(x){x.out=null;x.blob=null;x.st='в очереди';phRefresh(x.id);phRun()}});
+  document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{PH.items=PH.items.filter(z=>z.id!=b.dataset.rm);show()});
+}
+function phBind(){
+  const z=$('phZone'),i=$('phIn');
+  i.onchange=e=>{phAdd([...e.target.files]);e.target.value=''};
+  z.addEventListener('dragover',e=>{e.preventDefault();z.classList.add('on')});z.addEventListener('dragleave',()=>z.classList.remove('on'));
+  z.addEventListener('drop',e=>{e.preventDefault();z.classList.remove('on');phAdd([...e.dataTransfer.files])});
+  $('phMode').value=PH.mode;
+  $('phMode').onchange=e=>{PH.mode=e.target.value;try{localStorage.setItem('zk-ph',JSON.stringify({mode:PH.mode,pad:PH.pad}))}catch(_){}};
+  $('phPad').onchange=e=>{PH.pad=clamp(+e.target.value||0,0,25);try{localStorage.setItem('zk-ph',JSON.stringify({mode:PH.mode,pad:PH.pad}))}catch(_){}};
+  $('phZip').onclick=phZip;$('phClear').onclick=()=>{PH.items=[];show()};
+  phBindCards();phRefresh(-1);
+}
+function phAdd(files){
+  const imgs=files.filter(f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp|bmp|gif|heic)$/i.test(f.name));
+  if(!imgs.length){say('Это не фото — перетащите JPG, PNG или WEBP','err');return}
+  for(const f of imgs)PH.items.push({id:++PH.n,file:f,src:URL.createObjectURL(f),name:baseName(f.name),st:'в очереди',out:null,blob:null});
+  show();phRun();
+}
+async function loadImg(blob){const u=URL.createObjectURL(blob);try{const im=new Image();im.src=u;await im.decode();return im}finally{setTimeout(()=>URL.revokeObjectURL(u),2000)}}
+function bboxOf(ctx,w,h,isFg){const d=ctx.getImageData(0,0,w,h).data;let x0=w,y0=h,x1=-1,y1=-1;for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4;if(isFg(d,i)){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}}return x1<0?{x:0,y:0,w,h}:{x:x0,y:y0,w:x1-x0+1,h:y1-y0+1}}
+function whiten(ctx,w,h,tol){
+  // однотонный фон: заливка от краёв всем, что похоже на цвет углов
+  const id=ctx.getImageData(0,0,w,h),d=id.data,seen=new Uint8Array(w*h);
+  const cs=[[0,0],[w-1,0],[0,h-1],[w-1,h-1]].map(([x,y])=>{const i=(y*w+x)*4;return[d[i],d[i+1],d[i+2]]});
+  const bg=[0,1,2].map(k=>cs.map(c=>c[k]).sort((a,b)=>a-b)[1]);
+  const near=i=>Math.abs(d[i]-bg[0])+Math.abs(d[i+1]-bg[1])+Math.abs(d[i+2]-bg[2])<=tol;
+  const st=[];for(let x=0;x<w;x++){st.push(x,(h-1)*w+x)}for(let y=0;y<h;y++){st.push(y*w,y*w+w-1)}
+  while(st.length){const p=st.pop();if(seen[p])continue;seen[p]=1;const i=p*4;if(!near(i))continue;d[i]=d[i+1]=d[i+2]=255;d[i+3]=0;const x=p%w,y=(p/w)|0;if(x>0)st.push(p-1);if(x<w-1)st.push(p+1);if(y>0)st.push(p-w);if(y<h-1)st.push(p+w)}
+  ctx.putImageData(id,0,0);
+}
+async function phOne(x){
+  const mode=PH.mode;let src=x.file;
+  if(mode==='ai'){
+    x.st='убираю фон… (первый раз скачивается модель, ~1 мин)';phRefresh(x.id);
+    const L=await bgLib();
+    src=await L.removeBackground(x.file,{publicPath:BGDATA,model:'medium',output:{format:'image/png'},progress:(k,c,t)=>{if(/fetch/.test(k)&&t){x.st=`скачиваю модель: ${Math.round(c/t*100)}%`;phRefresh(x.id)}}});
+  }
+  const im=await loadImg(src);
+  const MAX=1600,k0=Math.min(1,MAX/Math.max(im.naturalWidth,im.naturalHeight));
+  const w=Math.max(1,Math.round(im.naturalWidth*k0)),h=Math.max(1,Math.round(im.naturalHeight*k0));
+  const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(im,0,0,w,h);
+  if(mode==='simple')whiten(ctx,w,h,60);
+  if(mode==='ai'){
+    // маска ИИ + отличие от цвета фона внутри контура товара + заливка дыр; пиксели берём с исходного фото
+    const oc0=document.createElement('canvas');oc0.width=w;oc0.height=h;const ox=oc0.getContext('2d',{willReadFrequently:true});ox.drawImage(await loadImg(x.file),0,0,w,h);
+    const O=ox.getImageData(0,0,w,h),od=O.data,A=ctx.getImageData(0,0,w,h),ad=A.data,N=w*h,fg=new Uint8Array(N);
+    const ring=[];for(let x0=0;x0<w;x0+=4){ring.push(x0,(h-1)*w+x0)}for(let y=0;y<h;y+=4){ring.push(y*w,y*w+w-1)}
+    const med=k=>{const v=ring.map(p=>od[p*4+k]).sort((a,b)=>a-b);return v[v.length>>1]};const bg=[med(0),med(1),med(2)];
+    let x0=w,y0=h,x1=-1,y1=-1;
+    for(let p=0;p<N;p++)if(ad[p*4+3]>=60){fg[p]=1;const xx=p%w,yy=(p/w)|0;if(xx<x0)x0=xx;if(xx>x1)x1=xx;if(yy<y0)y0=yy;if(yy>y1)y1=yy}
+    if(x1>=0){const mx=Math.round((x1-x0)*0.03),my=Math.round((y1-y0)*0.03);x0=Math.max(0,x0-mx);x1=Math.min(w-1,x1+mx);y0=Math.max(0,y0-my);y1=Math.min(h-1,y1+my);
+      for(let yy=y0;yy<=y1;yy++)for(let xx=x0;xx<=x1;xx++){const p=yy*w+xx,i=p*4;if(!fg[p]&&Math.abs(od[i]-bg[0])+Math.abs(od[i+1]-bg[1])+Math.abs(od[i+2]-bg[2])>70)fg[p]=1}}
+    const out=new Uint8Array(N),st=[];for(let xx=0;xx<w;xx++){st.push(xx,(h-1)*w+xx)}for(let yy=0;yy<h;yy++){st.push(yy*w,yy*w+w-1)}
+    while(st.length){const p=st.pop();if(out[p]||fg[p])continue;out[p]=1;const xx=p%w,yy=(p/w)|0;if(xx>0)st.push(p-1);if(xx<w-1)st.push(p+1);if(yy>0)st.push(p-w);if(yy<h-1)st.push(p+w)}
+    for(let p=0;p<N;p++){const i=p*4;if(out[p]){od[i]=od[i+1]=od[i+2]=255;od[i+3]=0}else od[i+3]=255}
+    ctx.putImageData(O,0,0);
+  }
+  const bb=mode==='none'?{x:0,y:0,w,h}:bboxOf(ctx,w,h,(d,i)=>d[i+3]>16&&!(d[i]>245&&d[i+1]>245&&d[i+2]>245));
+  const S=800,inner=S*(1-2*PH.pad/100),sc=Math.min(inner/bb.w,inner/bb.h);
+  const o=document.createElement('canvas');o.width=o.height=S;const oc=o.getContext('2d');oc.fillStyle='#fff';oc.fillRect(0,0,S,S);oc.imageSmoothingQuality='high';
+  const dw=bb.w*sc,dh=bb.h*sc;oc.drawImage(c,bb.x,bb.y,bb.w,bb.h,(S-dw)/2,(S-dh)/2,dw,dh);
+  x.blob=await new Promise(ok=>o.toBlob(ok,'image/jpeg',0.92));x.out=URL.createObjectURL(x.blob);x.st='готово · 800×800 JPG';
+}
+async function phRun(){
+  if(PH.busy)return;PH.busy=true;
+  try{for(const x of PH.items){if(x.out||x.err===PH.mode)continue;try{await phOne(x);x.err=null}catch(e){x.err=PH.mode;x.st='ошибка: '+(e.message||e)+(PH.mode==='ai'?' — попробуйте режим «Однотонный фон»':'')}phRefresh(x.id)}}
+  finally{PH.busy=false}
+  if(PH.items.some(x=>!x.out&&!x.err))phRun();
+}
+async function phZip(){
+  const done=PH.items.filter(x=>x.blob);if(!done.length)return;
+  try{const Z=await zipLib(),z=new Z(),used={};
+    for(const x of done){let n=x.name;if(used[n]){used[n]++;n+=' ('+used[n]+')'}else used[n]=1;z.file(n+'.jpg',x.blob)}
+    const b=await z.generateAsync({type:'uint8array'});saveFile(`Фото для вендоров ${stamp()}.zip`,b,'application/zip');
+  }catch(e){say(e.message,'err')}
+}
 
 /* ---------- Supabase: общая база команды ---------- */
 const SB_URL='https://iasjdhearznmfzvdzcoi.supabase.co',SB_KEY='sb_publishable_TSqKP_YzyH9wrRgbepTJlg_GQ8rwD4o',BUCKET='zakup-files';
