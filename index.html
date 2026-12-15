@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Закуп theMart — заказ и распределение</title>
+<meta name="claude:search" content="Рабочий инструмент отдела закупа: загружаешь отчёты остатков и продаж из 1С, программа копит историю продаж, считает заказ поставщику, распределение по магазинам, распределение фактического прихода по накладной и перемещения между филиалами. Учится на ошибках прогноза. Выгрузка в Excel. Похоже на модуль автозаказа в ERP.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#04140d);--ink:light-dark(#0b0b0b,#eaf5ef);--mute:light-dark(#5b615e,#9fb3a8);--em:#00a86b;--emd:light-dark(#00804f,#3fd39a);--pk:light-dark(#ffd6e0,#4a2531);--line:light-dark(#e3e6e4,#1d3a2c);--card:light-dark(#f6f8f7,#0a2218)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-weight:800;line-height:1.05;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+button,input,select{font:inherit;font-size:16px}
+button{min-height:44px;border-radius:10px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);padding:0 18px;font-weight:600;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink)}
+:focus-visible{outline:3px solid var(--em);outline-offset:2px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal;min-width:220px}
+@media(max-width:600px){th:first-child,td:first-child{min-width:150px}}
+th{font-weight:600;color:var(--mute);font-size:13px;background:var(--bg)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--em);color:#fff;padding:28px 0 0}
+.top h1{font-size:clamp(32px,5vw,48px)}
+.top p{margin:8px 0 22px;max-width:64ch;opacity:.92}
+.load{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;padding-bottom:22px}
+.drop{background:rgba(255,255,255,.14);border:2px dashed rgba(255,255,255,.7);border-radius:14px;padding:14px 16px;cursor:pointer;display:block}
+.drop:hover,.drop.on{background:rgba(255,255,255,.26)}
+.drop b{display:block}
+.drop span{font-size:14px;opacity:.9}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.mem{background:var(--pk);color:var(--ink);padding:10px 0;font-size:14px}
+.mem .wrap{display:flex;gap:8px 18px;flex-wrap:wrap;align-items:center}
+.mem .sp{flex:1}
+.mem button{min-height:38px;padding:0 14px;font-size:14px}
+.mem #msg{flex-basis:100%;order:5}
+.mem #drv{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mem #drv[hidden]{display:none}
+.mem #msg:empty{display:none}
+.mem .warn{font-weight:600;color:#a3102a}
+.err{color:#c0172b;font-weight:600}
+.ok{color:var(--emd);font-weight:600}
+.pend{background:var(--card);border-bottom:1px solid var(--line);padding:16px 0}
+.pend form{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.pend label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:4px}
+.pend input{min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);color:var(--ink)}
+.pend p{margin:0 0 10px}
+</style>
+<header class="top">
+ <div class="wrap">
+  <h1>Заказ, распределение и перемещения</h1>
+  <p>Загружайте из 1С остатки и продажи. Каждый отчёт сохраняется в общей базе команды и добавляется в память программы: чем больше история, тем точнее расчёт. Когда приедет товар, загрузите приходную накладную — программа распределит то, что пришло по факту. Формат отчёта программа определяет сама: можно бросить сразу несколько файлов в любое поле.</p>
+  <div class="load">
+   <label class="drop" id="dStock"><input type="file" id="fStock" accept=".xlsx,.xls" multiple><b>Остатки по складам</b><span id="nStock">Перетащите файл или нажмите</span></label>
+   <label class="drop" id="dSales"><input type="file" id="fSales" accept=".xlsx,.xls" multiple><b>Продажи за период</b><span id="nSales">Можно несколько файлов сразу — добавятся в память</span></label>
+   <label class="drop" id="dFact"><input type="file" id="fFact" accept=".xlsx,.xls" multiple><b>Приход по факту</b><span id="nFact">Приходная накладная из 1С</span></label>
+  </div>
+ </div>
+</header>
+<div class="mem"><div class="wrap"><span id="memText">Загрузка памяти…</span><span class="sp"></span><span id="drv" hidden></span><span id="msg"></span><button class="ghost" id="bSave">Сохранить базу в файл</button></div></div>
+<style>
+#login,#newpass{position:fixed;inset:0;z-index:50;background:var(--em);display:grid;place-items:center;padding:20px}
+#login[hidden],#newpass[hidden]{display:none}
+#login form,#newpass form{background:var(--bg);color:var(--ink);border-radius:18px;padding:28px;width:min(420px,100%);display:grid;gap:14px}
+#login h2,#newpass h2{font-size:30px}
+#login label,#newpass label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+#login input,#newpass input{min-height:48px;border:1.5px solid var(--line);border-radius:10px;padding:0 12px;background:var(--card);color:var(--ink)}
+#login p,#newpass p{margin:0;font-size:14px}
+</style>
+<div id="login" hidden><form id="lgForm"><h2>Закуп theMart</h2><p>Войдите своей рабочей почтой. Нет пароля или забыли — напишите Олегу.</p><label>Почта<input type="email" id="lgEmail" autocomplete="username" required></label><label>Пароль<input type="password" id="lgPass" autocomplete="current-password" required></label><button id="lgBtn" type="submit">Войти</button><button type="button" class="ghost" id="lgForgot">Забыли пароль?</button><p id="lgMsg" role="status"></p></form></div>
+<div id="newpass" class="ov" hidden><form id="npForm"><h2>Новый пароль</h2><p id="npText">Придумайте пароль не короче 8 символов. Его знаете только вы.</p><label>Новый пароль<input type="password" id="npPass" autocomplete="new-password" minlength="8" required></label><label>Ещё раз<input type="password" id="npPass2" autocomplete="new-password" minlength="8" required></label><button type="submit" id="npBtn">Сохранить пароль</button><button type="button" class="ghost" id="npCancel">Отмена</button><p id="npMsg" role="status"></p></form></div>
+<div class="pend" id="pend" hidden><div class="wrap"><p id="pendText"></p><form id="pendForm"><label>Продажи с<input type="date" id="pFrom" required></label><label>по<input type="date" id="pTo" required></label><button type="submit">Добавить в память</button><button type="button" class="ghost" id="pCancel">Отмена</button></form></div></div>
+
+<style>
+.params{padding:20px 0;border-bottom:1px solid var(--line)}
+.params form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.params label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:4px}
+.params input,.params select{min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;background:var(--card);color:var(--ink)}
+.params .chk{grid-column:span 2;flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:15px}
+.params .chk input{width:22px;min-height:22px}
+.hint{font-size:13px;color:var(--mute);margin:10px 0 0}
+</style>
+<section class="params"><div class="wrap">
+ <form id="pf">
+  <label>Срок поставки, дней<input type="number" id="pLead" min="0" value="5"></label>
+  <label>Заказ раз в, дней<input type="number" id="pCycle" min="1" value="3"></label>
+  <label>Страховой запас, дней<input type="number" id="pSafe" min="0" value="2"></label>
+  <label>Излишек — свыше, дней<input type="number" id="pMax" min="1" value="30"></label>
+  <label>Мин. перемещение, шт<input type="number" id="pMinTr" min="1" value="5"></label>
+  <label>Кратность, по умолч.<input type="number" id="pMult" min="1" value="10"></label>
+  <label>Вес старых продаж падает вдвое за, дней<input type="number" id="pHL" min="7" value="30"></label>
+  <label>Округление заказа<select id="pRound"><option value="near">До ближайшей кратности</option><option value="up">Всегда вверх</option></select></label>
+  <label class="chk"><input type="checkbox" id="pTr" checked>Сначала перемещения, потом заказ</label>
+ </form>
+ <p class="hint">Продажи в день считаются по всей истории в памяти: свежие недели весят больше старых. Норма на магазин = продажи в день × (срок поставки + цикл заказа + страховой запас). Каждый новый период продаж программа сравнивает со своим прогнозом и поправляет расчёт по магазинам, где ошибалась больше чем на 10%. Точность прогноза — по товару в целом по сети.</p>
+</div></section>
+
+<style>
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));border-bottom:1px solid var(--line)}
+.kpi div{padding:20px;border-right:1px solid var(--line)}
+.kpi b{display:block;font-size:clamp(30px,4vw,44px);font-weight:800;line-height:1.05}
+.kpi span{font-size:14px;color:var(--mute)}
+.kpi .hl{background:var(--pk)}
+.kpi .hl span{color:var(--ink)}
+</style>
+<section class="wrap"><div class="kpi" id="kpi"></div></section>
+
+<style>
+.tabs{display:flex;gap:8px;flex-wrap:wrap;padding:18px 0 10px;align-items:center}
+.tabs button{background:transparent;color:var(--ink);border-color:var(--line)}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs .sp{flex:1}
+.tabs #xl{background:var(--em);border-color:var(--em);color:#fff}
+.panel{padding-bottom:48px}
+.panel h2{font-size:24px;margin:8px 0 4px}
+.panel h3{font-size:18px;margin:28px 0 8px}
+.panel .sub{color:var(--mute);margin:0 0 14px;font-size:15px;max-width:90ch}
+td.z{color:var(--mute)}
+td.go{font-weight:800;color:var(--emd)}
+td.bad{font-weight:600;color:#c0172b}
+tr.route td{background:var(--card);font-weight:600;text-align:left}
+.bar{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+.bar i{display:block;height:10px;border-radius:5px;background:var(--em)}
+.bar i.hi{background:#e0607e}
+.more{margin-top:12px}
+.mi{width:100px;min-height:40px;border:1.5px solid var(--line);border-radius:8px;padding:0 8px;background:var(--card);color:var(--ink);text-align:right}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.row label.btn{display:inline-flex;align-items:center;min-height:44px;border-radius:10px;border:2px solid var(--ink);padding:0 18px;font-weight:600;cursor:pointer}
+.row label.btn input{position:absolute;opacity:0;width:1px;height:1px}
+.empty{padding:28px;background:var(--card);border-radius:14px;color:var(--mute)}
+</style>
+<section class="wrap panel">
+ <div class="tabs" role="tablist">
+  <button role="tab" data-t="order">Заказ поставщику</button>
+  <button role="tab" data-t="dist">Распределение заказа</button>
+  <button role="tab" data-t="fact">Приход по факту</button>
+  <button role="tab" data-t="tr">Перемещения</button>
+  <button role="tab" data-t="cov">Запас по магазинам</button>
+  <button role="tab" data-t="mul">Кратности</button>
+  <button role="tab" data-t="mem">Память</button>
+  <span class="sp"></span>
+  <button id="xl">Скачать Excel</button>
+ </div>
+ <div id="view"></div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+<script>
+{
+const SAMPLE={"stores":["145 Школа theMart","Seoul Mun theMart","Tashkent City TheMart","Альфраганус theMart","Беруни (Алпомыш) theMart","Бульвар theMart","Госпиталка theMart","Дружба theMart","Максим Горький theMart","Минор theMart","Саид Барака TheMart","Сергели theMart","Ц1 The Mart","Ц1 ТАТА theMart","Ц5 The Mart","Чиланзар (Гагарина) theMart","Шота Руставели theMart","Юнусабад 4 theMart","Яккачинар TheMart"],"stock":{"Сигареты Blooming Blue":{"145 Школа theMart":29.0,"Seoul Mun theMart":60.0,"Tashkent City TheMart":61.0,"Альфраганус theMart":15.0,"Беруни (Алпомыш) theMart":10.0,"Бульвар theMart":86.0,"Госпиталка theMart":55.0,"Дружба theMart":3.0,"Максим Горький theMart":14.0,"Минор theMart":20.0,"Саид Барака TheMart":15.0,"Сергели theMart":35.0,"Ц1 The Mart":39.0,"Ц5 The Mart":20.0,"Чиланзар (Гагарина) theMart":32.0,"Шота Руставели theMart":26.0,"Юнусабад 4 theMart":27.0,"Яккачинар TheMart":20.0},"Сигареты Blooming Blue Grip Style":{"145 Школа theMart":10.0,"Seoul Mun theMart":11.0,"Tashkent City TheMart":18.0,"Альфраганус theMart":19.0,"Беруни (Алпомыш) theMart":10.0,"Бульвар theMart":26.0,"Госпиталка theMart":10.0,"Дружба theMart":9.0,"Максим Горький theMart":25.0,"Минор theMart":10.0,"Саид Барака TheMart":16.0,"Ц1 The Mart":10.0,"Ц1 ТАТА theMart":15.0,"Ц5 The Mart":18.0,"Чиланзар (Гагарина) theMart":19.0,"Шота Руставели theMart":24.0,"Юнусабад 4 theMart":18.0,"Яккачинар TheMart":19.0},"Сигареты Blooming Frost ON Grip Style":{"145 Школа theMart":18.0,"Seoul Mun theMart":33.0,"Tashkent City TheMart":33.0,"Альфраганус theMart":17.0,"Беруни (Алпомыш) theMart":10.0,"Бульвар theMart":22.0,"Госпиталка theMart":16.0,"Дружба theMart":19.0,"Максим Горький theMart":17.0,"Минор theMart":27.0,"Саид Барака TheMart":16.0,"Сергели theMart":18.0,"Ц1 The Mart":10.0,"Ц1 ТАТА theMart":7.0,"Ц5 The Mart":4.0,"Чиланзар (Гагарина) theMart":10.0,"Шота Руставели theMart":6.0,"Юнусабад 4 theMart":10.0,"Яккачинар TheMart":10.0},"Сигареты Blooming Silver":{"145 Школа theMart":14.0,"Seoul Mun theMart":32.0,"Tashkent City TheMart":52.0,"Альфраганус theMart":13.0,"Беруни (Алпомыш) theMart":9.0,"Бульвар theMart":16.0,"Госпиталка theMart":17.0,"Максим Горький theMart":27.0,"Минор theMart":9.0,"Саид Барака TheMart":14.0,"Сергели theMart":25.0,"Ц1 The Mart":14.0,"Ц5 The Mart":19.0,"Чиланзар (Гагарина) theMart":9.0,"Шота Руставели theMart":10.0,"Юнусабад 4 theMart":28.0,"Яккачинар TheMart":18.0},"Сигареты Blooming Violet ON":{"Seoul Mun theMart":48.0,"Tashkent City TheMart":66.0,"Альфраганус theMart":17.0,"Беруни (Алпомыш) theMart":10.0,"Бульвар theMart":50.0,"Госпиталка theMart":36.0,"Дружба theMart":35.0,"Максим Горький theMart":27.0,"Минор theMart":10.0,"Саид Барака TheMart":7.0,"Ц1 The Mart":22.0,"Ц5 The Mart":17.0,"Шота Руставели theMart":15.0,"Юнусабад 4 theMart":18.0,"Яккачинар TheMart":18.0},"Сигареты Blooming Violet ON Grip Style":{"145 Школа theMart":28.0,"Seoul Mun theMart":10.0,"Tashkent City TheMart":30.0,"Альфраганус theMart":13.0,"Беруни (Алпомыш) theMart":10.0,"Бульвар theMart":1.0,"Госпиталка theMart":16.0,"Дружба theMart":4.0,"Максим Горький theMart":7.0,"Минор theMart":28.0,"Саид Барака TheMart":14.0,"Ц1 The Mart":14.0,"Ц5 The Mart":17.0,"Шота Руставели theMart":5.0,"Юнусабад 4 theMart":9.0,"Яккачинар TheMart":18.0},"Сигареты Bohem Cavana Brown":{"145 Школа theMart":19.0,"Seoul Mun theMart":43.0,"Альфраганус theMart":25.0,"Беруни (Алпомыш) theMart":8.0,"Бульвар theMart":24.0,"Госпиталка theMart":41.0,"Дружба theMart":20.0,"Максим Горький theMart":14.0,"Минор theMart":31.0,"Саид Барака TheMart":28.0,"Сергели theMart":31.0,"Ц1 The Mart":18.0,"Ц1 ТАТА theMart":11.0,"Ц5 The Mart":7.0,"Чиланзар (Гагарина) theMart":32.0,"Шота Руставели theMart":22.0,"Юнусабад 4 theMart":18.0,"Яккачинар TheMart":17.0},"Сигареты Bohem Cavana Demi":{"145 Школа theMart":28.0,"Seoul Mun theMart":14.0,"Tashkent City TheMart":18.0,"Альфраганус theMart":24.0,"Беруни (Алпомыш) theMart":10.0,"Бульвар theMart":15.0,"Госпиталка theMart":46.0,"Дружба theMart":14.0,"Максим Горький theMart":21.0,"Минор theMart":20.0,"Саид Барака TheMart":35.0,"Сергели theMart":12.0,"Ц1 The Mart":62.0,"Ц1 ТАТА theMart":11.0,"Ц5 The Mart":23.0,"Чиланзар (Гагарина) theMart":26.0,"Шота Руставели theMart":21.0,"Юнусабад 4 theMart":39.0,"Яккачинар TheMart":17.0},"Сигареты Bohem Cavana Mojo":{"145 Школа theMart":15.0,"Seoul Mun theMart":9.0,"Tashkent City TheMart":38.0,"Альфраганус theMart":27.0,"Беруни (Алпомыш) theMart":9.0,"Бульвар theMart":56.0,"Госпиталка theMart":21.0,"Дружба theMart":36.0,"Максим Горький theMart":12.0,"Минор theMart":37.0,"Саид Барака TheMart":11.0,"Сергели theMart":21.0,"Ц1 The Mart":25.0,"Ц1 ТАТА theMart":23.0,"Ц5 The Mart":25.0,"Чиланзар (Гагарина) theMart":19.0,"Шота Руставели theMart":16.0,"Юнусабад 4 theMart":8.0,"Яккачинар TheMart":30.0},"Сигареты Bohem Cavana Original":{"145 Школа theMart":25.0,"Seoul Mun theMart":23.0,"Tashkent City TheMart":34.0,"Альфраганус theMart":30.0,"Беруни (Алпомыш) theMart":10.0,"Бульвар theMart":9.0,"Госпиталка theMart":20.0,"Дружба theMart":16.0,"Максим Горький theMart":18.0,"Минор theMart":18.0,"Саид Барака TheMart":37.0,"Сергели theMart":29.0,"Ц1 The Mart":34.0,"Ц1 ТАТА theMart":27.0,"Ц5 The Mart":17.0,"Чиланзар (Гагарина) theMart":28.0,"Шота Руставели theMart":27.0,"Юнусабад 4 theMart":29.0,"Яккачинар TheMart":33.0},"Сигареты Bohem Cavana Red":{"145 Школа theMart":20.0,"Seoul Mun theMart":47.0,"Tashkent City TheMart":49.0,"Альфраганус theMart":30.0,"Беруни (Алпомыш) theMart":10.0,"Госпиталка theMart":42.0,"Дружба theMart":39.0,"Максим Горький theMart":12.0,"Минор theMart":27.0,"Саид Барака TheMart":60.0,"Сергели theMart":34.0,"Ц1 The Mart":22.0,"Ц1 ТАТА theMart":22.0,"Ц5 The Mart":14.0,"Чиланзар (Гагарина) theMart":27.0,"Шота Руставели theMart":20.0,"Юнусабад 4 theMart":32.0,"Яккачинар TheMart":26.0},"Сигареты Bohem Fiesta Brown":{"145 Школа theMart":35.0,"Seoul Mun theMart":40.0,"Альфраганус theMart":23.0,"Беруни (Алпомыш) theMart":8.0,"Бульвар theMart":43.0,"Госпиталка theMart":43.0,"Дружба theMart":40.0,"Максим Горький theMart":29.0,"Минор theMart":34.0,"Саид Барака TheMart":19.0,"Сергели theMart":28.0,"Ц1 The Mart":32.0,"Ц1 ТАТА theMart":37.0,"Ц5 The Mart":15.0,"Чиланзар (Гагарина) theMart":29.0,"Шота Руставели theMart":20.0,"Юнусабад 4 theMart":26.0,"Яккачинар TheMart":19.0},"Сигареты Bohem Fiesta Original":{"145 Школа theMart":14.0,"Seoul Mun theMart":29.0,"Tashkent City TheMart":55.0,"Альфраганус theMart":19.0,"Беруни (Алпомыш) theMart":10.0,"Бульвар theMart":49.0,"Госпиталка theMart":24.0,"Дружба theMart":30.0,"Максим Горький theMart":14.0,"Минор theMart":10.0,"Саид Барака TheMart":23.0,"Сергели theMart":20.0,"Ц1 The Mart":60.0,"Ц1 ТАТА theMart":15.0,"Ц5 The Mart":18.0,"Чиланзар (Гагарина) theMart":25.0,"Шота Руставели theMart":16.0,"Юнусабад 4 theMart":19.0,"Яккачинар TheMart":10.0},"Сигареты Bohem Fiesta Red":{"145 Школа theMart":13.0,"Seoul Mun theMart":12.0,"Tashkent City TheMart":18.0,"Альфраганус theMart":24.0,"Беруни (Алпомыш) theMart":10.0,"Бульвар theMart":22.0,"Госпиталка theMart":24.0,"Дружба theMart":14.0,"Максим Горький theMart":15.0,"Минор theMart":15.0,"Саид Барака TheMart":20.0,"Сергели theMart":10.0,"Ц1 The Mart":29.0,"Ц1 ТАТА theMart":14.0,"Ц5 The Mart":15.0,"Чиланзар (Гагарина) theMart":21.0,"Шота Руставели theMart":18.0,"Юнусабад 4 theMart":17.0,"Яккачинар TheMart":8.0},"Сигареты Bohem Libre Brown":{"145 Школа theMart":20.0,"Seoul Mun theMart":11.0,"Альфраганус theMart":22.0,"Беруни (Алпомыш) theMart":9.0,"Госпиталка theMart":13.0,"Дружба theMart":27.0,"Минор theMart":3.0,"Саид Барака TheMart":24.0,"Сергели theMart":8.0,"Ц1 The Mart":21.0,"Ц1 ТАТА theMart":6.0,"Ц5 The Mart":11.0,"Чиланзар (Гагарина) theMart":19.0,"Шота Руставели theMart":19.0,"Юнусабад 4 theMart":10.0,"Яккачинар TheMart":12.0},"Сигареты Bohem Libre Red":{"145 Школа theMart":30.0,"Seoul Mun theMart":11.0,"Альфраганус theMart":2.0,"Беруни (Алпомыш) theMart":10.0,"Госпиталка theMart":14.0,"Дружба theMart":15.0,"Минор theMart":3.0,"Саид Барака TheMart":7.0,"Сергели theMart":4.0,"Ц1 The Mart":20.0,"Ц1 ТАТА theMart":21.0,"Ц5 The Mart":9.0,"Чиланзар (Гагарина) theMart":31.0,"Шота Руставели theMart":17.0,"Юнусабад 4 theMart":17.0,"Яккачинар TheMart":21.0},"Сигареты Bohem Signature Black Label":{"145 Школа theMart":23.0,"Seoul Mun theMart":37.0,"Tashkent City TheMart":75.0,"Альфраганус theMart":13.0,"Беруни (Алпомыш) theMart":10.0,"Бульвар theMart":69.0,"Госпиталка theMart":15.0,"Дружба theMart":13.0,"Максим Горький theMart":5.0,"Минор theMart":36.0,"Саид Барака TheMart":15.0,"Сергели theMart":8.0,"Ц1 The Mart":29.0,"Ц1 ТАТА theMart":9.0,"Ц5 The Mart":10.0,"Чиланзар (Гагарина) theMart":5.0,"Шота Руставели theMart":14.0,"Юнусабад 4 theMart":8.0,"Яккачинар TheMart":29.0},"Сигареты Esse Black Grip Style":{"145 Школа theMart":27.0,"Seoul Mun theMart":48.0,"Tashkent City TheMart":95.0,"Альфраганус theMart":13.0,"Бульвар theMart":113.0,"Госпиталка theMart":18.0,"Дружба theMart":27.0,"Максим Горький theMart":54.0,"Минор theMart":63.0,"Саид Барака TheMart":55.0,"Сергели theMart":17.0,"Ц1 The Mart":20.0,"Ц1 ТАТА theMart":29.0,"Ц5 The Mart":24.0,"Чиланзар (Гагарина) theMart":24.0,"Шота Руставели theMart":24.0,"Юнусабад 4 theMart":23.0,"Яккачинар TheMart":24.0},"Сигареты Esse Change":{"145 Школа theMart":78.0,"Seoul Mun theMart":366.0,"Tashkent City TheMart":515.0,"Альфраганус theMart":85.0,"Беруни (Алпомыш) theMart":112.0,"Бульвар theMart":472.0,"Госпиталка theMart":215.0,"Дружба theMart":138.0,"Максим Горький theMart":145.0,"Минор theMart":106.0,"Саид Барака TheMart":202.0,"Сергели theMart":118.0,"Ц1 The Mart":115.0,"Ц1 ТАТА theMart":115.0,"Ц5 The Mart":112.0,"Чиланзар (Гагарина) theMart":148.0,"Шота Руставели theMart":113.0,"Юнусабад 4 theMart":107.0,"Яккачинар TheMart":83.0},"Сигареты Esse Change 1":{"145 Школа theMart":16.0,"Seoul Mun theMart":37.0,"Tashkent City TheMart":13.0,"Альфраганус theMart":15.0,"Беруни (Алпомыш) theMart":17.0,"Бульвар theMart":68.0,"Госпиталка theMart":33.0,"Дружба theMart":34.0,"Максим Горький theMart":19.0,"Минор theMart":19.0,"Саид Барака TheMart":27.0,"Сергели theMart":38.0,"Ц1 The Mart":18.0,"Ц1 ТАТА theMart":11.0,"Ц5 The Mart":34.0,"Чиланзар (Гагарина) theMart":18.0,"Шота Руставели theMart":18.0,"Юнусабад 4 theMart":27.0,"Яккачинар TheMart":10.0},"Сигареты Esse Change 1 Grip Style":{"145 Школа theMart":34.0,"Seoul Mun theMart":14.0,"Tashkent City TheMart":19.0,"Альфраганус theMart":22.0,"Беруни (Алпомыш) theMart":10.0,"Бульвар theMart":10.0,"Госпиталка theMart":17.0,"Дружба theMart":38.0,"Максим Горький theMart":16.0,"Минор theMart":25.0,"Саид Барака TheMart":33.0,"Сергели theMart":16.0,"Ц1 The Mart":16.0,"Ц1 ТАТА theMart":28.0,"Ц5 The Mart":17.0,"Чиланзар (Гагарина) theMart":15.0,"Шота Руставели theMart":12.0,"Юнусабад 4 theMart":20.0,"Яккачинар TheMart":12.0},"Сигареты Esse Change Bing Grip Style":{"145 Школа theMart":11.0,"Seoul Mun theMart":32.0,"Tashkent City TheMart":45.0,"Альфраганус theMart":44.0,"Беруни (Алпомыш) theMart":19.0,"Бульвар theMart":31.0,"Госпиталка theMart":1.0,"Дружба theMart":36.0,"Максим Горький theMart":21.0,"Минор theMart":34.0,"Саид Барака TheMart":8.0,"Сергели theMart":5.0,"Ц1 The Mart":56.0,"Ц1 ТАТА theMart":22.0,"Ц5 The Mart":21.0,"Чиланзар (Гагарина) theMart":20.0,"Шота Руставели theMart":22.0,"Юнусабад 4 theMart":31.0,"Яккачинар TheMart":24.0},"Сигареты Esse Change Blue":{"145 Школа theMart":27.0,"Seoul Mun theMart":53.0,"Tashkent City TheMart":44.0,"Альфраганус theMart":24.0,"Беруни (Алпомыш) theMart":10.0,"Бульвар theMart":29.0,"Госпиталка theMart":31.0,"Дружба theMart":76.0,"Максим Горький theMart":17.0,"Минор theMart":29.0,"Саид Барака TheMart":20.0,"Сергели theMart":26.0,"Ц1 The Mart":20.0,"Ц1 ТАТА theMart":21.0,"Ц5 The Mart":25.0,"Чиланзар (Гагарина) theMart":19.0,"Шота Руставели theMart":16.0,"Юнусабад 4 theMart":30.0,"Яккачинар TheMart":26.0},"Сигареты Esse Change Cold Black":{"145 Школа theMart":13.0,"Tashkent City TheMart":2.0,"Альфраганус theMart":6.0,"Беруни (Алпомыш) theMart":10.0,"Госпиталка theMart":25.0,"Дружба theMart":31.0,"Минор theMart":5.0,"Саид Барака TheMart":5.0,"Сергели theMart":14.0,"Ц1 The Mart":23.0,"Ц5 The Mart":47.0,"Чиланзар (Гагарина) theMart":9.0,"Шота Руставели theMart":14.0,"Юнусабад 4 theMart":15.0,"Яккачинар TheMart":29.0},"Сигареты Esse Change Double Island":{"145 Школа theMart":12.0,"Альфраганус theMart":35.0,"Дружба theMart":22.0,"Максим Горький theMart":2.0,"Минор theMart":4.0,"Ц1 The Mart":18.0,"Ц1 ТАТА theMart":8.0,"Ц5 The Mart":13.0,"Шота Руставели theMart":10.0,"Яккачинар TheMart":21.0},"Сигареты Esse Change Double Tropic":{"145 Школа theMart":25.0,"Seoul Mun theMart":53.0,"Tashkent City TheMart":45.0,"Альфраганус theMart":25.0,"Беруни (Алпомыш) theMart":8.0,"Бульвар theMart":19.0,"Госпиталка theMart":2.0,"Дружба theMart":40.0,"Максим Горький theMart":21.0,"Минор theMart":26.0,"Саид Барака TheMart":10.0,"Сергели theMart":32.0,"Ц1 The Mart":19.0,"Ц1 ТАТА theMart":22.0,"Ц5 The Mart":18.0,"Чиланзар (Гагарина) theMart":24.0,"Шота Руставели theMart":12.0,"Юнусабад 4 theMart":29.0,"Яккачинар TheMart":29.0},"Сигареты Esse Change Grip Style":{"145 Школа theMart":14.0,"Seoul Mun theMart":57.0,"Альфраганус theMart":18.0,"Беруни (Алпомыш) theMart":85.0,"Бульвар theMart":11.0,"Госпиталка theMart":17.0,"Дружба theMart":33.0,"Максим Горький theMart":15.0,"Минор theMart":19.0,"Саид Барака TheMart":66.0,"Сергели theMart":21.0,"Ц1 The Mart":76.0,"Ц1 ТАТА theMart":12.0,"Ц5 The Mart":14.0,"Чиланзар (Гагарина) theMart":17.0,"Шота Руставели theMart":16.0,"Юнусабад 4 theMart":14.0,"Яккачинар TheMart":12.0},"Сигареты Esse Change M":{"145 Школа theMart":51.0,"Seoul Mun theMart":88.0,"Tashkent City TheMart":15.0,"Альфраганус theMart":18.0,"Беруни (Алпомыш) theMart":37.0,"Бульвар theMart":25.0,"Госпиталка theMart":10.0,"Дружба theMart":35.0,"Максим Горький theMart":27.0,"Минор theMart":15.0,"Саид Барака TheMart":23.0,"Сергели theMart":22.0,"Ц1 The Mart":29.0,"Ц1 ТАТА theMart":17.0,"Ц5 The Mart":14.0,"Чиланзар (Гагарина) theMart":5.0,"Шота Руставели theMart":16.0,"Юнусабад 4 theMart":17.0,"Яккачинар TheMart":25.0},"Сигареты Esse Change S":{"Юнусабад 4 theMart":8.0},"Сигареты Esse Change UP":{"145 Школа theMart":57.0,"Seoul Mun theMart":42.0,"Tashkent City TheMart":34.0,"Альфраганус theMart":18.0,"Беруни (Алпомыш) theMart":20.0,"Бульвар theMart":28.0,"Госпиталка theMart":50.0,"Дружба theMart":18.0,"Максим Горький theMart":29.0,"Минор theMart":40.0,"Саид Барака TheMart":20.0,"Сергели theMart":44.0,"Ц1 The Mart":19.0,"Ц1 ТАТА theMart":53.0,"Ц5 The Mart":15.0,"Чиланзар (Гагарина) theMart":11.0,"Шота Руставели theMart":17.0,"Юнусабад 4 theMart":49.0,"Яккачинар TheMart":17.0},"Сигареты Esse Change UP Grip Style":{"145 Школа theMart":9.0,"Seoul Mun theMart":24.0,"Tashkent City TheMart":49.0,"Альфраганус theMart":7.0,"Беруни (Алпомыш) theMart":26.0,"Бульвар theMart":1.0,"Госпиталка theMart":28.0,"Дружба theMart":26.0,"Максим Горький theMart":57.0,"Минор theMart":29.0,"Саид Барака TheMart":25.0,"Сергели theMart":6.0,"Ц1 ТАТА theMart":15.0,"Ц5 The Mart":34.0,"Чиланзар (Гагарина) theMart":13.0,"Шота Руставели theMart":30.0,"Юнусабад 4 theMart":17.0,"Яккачинар TheMart":28.0},"Сигареты Esse Change W":{"Бульвар theMart":18.0},"Сигареты Esse Deep Brown":{"Ц5 The Mart":11.0},"Сигареты Esse Sense Himalaya":{"145 Школа theMart":24.0,"Seoul Mun theMart":36.0,"Tashkent City TheMart":22.0,"Альфраганус theMart":24.0,"Беруни (Алпомыш) theMart":17.0,"Бульвар theMart":3.0,"Госпиталка theMart":13.0,"Дружба theMart":14.0,"Максим Горький theMart":15.0,"Минор theMart":24.0,"Саид Барака TheMart":25.0,"Сергели theMart":14.0,"Ц1 The Mart":21.0,"Ц1 ТАТА theMart":10.0,"Ц5 The Mart":16.0,"Шота Руставели theMart":16.0,"Юнусабад 4 theMart":11.0,"Яккачинар TheMart":14.0},"Сигареты Esse Sense Himalaya Demi толс.пач.":{"145 Школа theMart":15.0,"Seoul Mun theMart":16.0,"Tashkent City TheMart":1.0,"Альфраганус theMart":10.0,"Беруни (Алпомыш) theMart":16.0,"Бульвар theMart":1.0,"Госпиталка theMart":12.0,"Дружба theMart":14.0,"Максим Горький theMart":13.0,"Минор theMart":10.0,"Саид Барака TheMart":32.0,"Сергели theMart":17.0,"Ц1 The Mart":11.0,"Ц1 ТАТА theMart":9.0,"Ц5 The Mart":16.0,"Чиланзар (Гагарина) theMart":7.0,"Шота Руставели theMart":21.0,"Юнусабад 4 theMart":11.0,"Яккачинар TheMart":18.0},"Сигареты Esse Sense Himalaya Grip Style":{"Seoul Mun theMart":37.0,"Tashkent City TheMart":85.0,"Альфраганус theMart":4.0,"Беруни (Алпомыш) theMart":8.0,"Бульвар theMart":32.0,"Госпиталка theMart":61.0,"Дружба theMart":28.0,"Максим Горький theMart":41.0,"Минор theMart":25.0,"Саид Барака TheMart":72.0,"Сергели theMart":23.0,"Ц1 The Mart":46.0,"Ц1 ТАТА theMart":24.0,"Ц5 The Mart":18.0,"Шота Руставели theMart":18.0,"Юнусабад 4 theMart":25.0,"Яккачинар TheMart":18.0},"Сигареты Esse Silver Grip Style":{"145 Школа theMart":31.0,"Seoul Mun theMart":27.0,"Tashkent City TheMart":19.0,"Беруни (Алпомыш) theMart":9.0,"Бульвар theMart":18.0,"Госпиталка theMart":32.0,"Дружба theMart":22.0,"Максим Горький theMart":24.0,"Минор theMart":19.0,"Саид Барака TheMart":3.0,"Сергели theMart":26.0,"Ц1 The Mart":52.0,"Ц5 The Mart":29.0,"Чиланзар (Гагарина) theMart":18.0,"Шота Руставели theMart":32.0,"Юнусабад 4 theMart":26.0,"Яккачинар TheMart":21.0},"Сигареты Esse Special Gold":{"145 Школа theMart":19.0,"Seoul Mun theMart":42.0,"Tashkent City TheMart":88.0,"Альфраганус theMart":25.0,"Беруни (Алпомыш) theMart":10.0,"Бульвар theMart":13.0,"Госпиталка theMart":61.0,"Дружба theMart":36.0,"Максим Горький theMart":36.0,"Минор theMart":46.0,"Саид Барака TheMart":68.0,"Сергели theMart":45.0,"Ц1 The Mart":43.0,"Ц1 ТАТА theMart":18.0,"Ц5 The Mart":25.0,"Чиланзар (Гагарина) theMart":16.0,"Шота Руставели theMart":31.0,"Юнусабад 4 theMart":29.0,"Яккачинар TheMart":31.0},"Сигареты Pine Blue":{"145 Школа theMart":14.0,"Seoul Mun theMart":15.0,"Tashkent City TheMart":16.0,"Альфраганус theMart":14.0,"Беруни (Алпомыш) theMart":19.0,"Бульвар theMart":8.0,"Госпиталка theMart":13.0,"Дружба theMart":30.0,"Максим Горький theMart":10.0,"Минор theMart":16.0,"Саид Барака TheMart":34.0,"Сергели theMart":16.0,"Ц1 The Mart":16.0,"Ц1 ТАТА theMart":1.0,"Ц5 The Mart":22.0,"Чиланзар (Гагарина) theMart":16.0,"Шота Руставели theMart":17.0,"Юнусабад 4 theMart":20.0,"Яккачинар TheMart":17.0},"Сигареты Pine Blue Grip Style":{"145 Школа theMart":10.0,"Seoul Mun theMart":10.0,"Tashkent City TheMart":10.0,"Альфраганус theMart":10.0,"Беруни (Алпомыш) theMart":10.0,"Бульвар theMart":20.0,"Госпиталка theMart":10.0,"Дружба theMart":10.0,"Максим Горький theMart":10.0,"Минор theMart":10.0,"Саид Барака TheMart":10.0,"Сергели theMart":10.0,"Ц1 The Mart":10.0,"Ц1 ТАТА theMart":10.0,"Ц5 The Mart":10.0,"Чиланзар (Гагарина) theMart":10.0,"Шота Руставели theMart":10.0,"Юнусабад 4 theMart":10.0},"Сигареты Pine Blue KS":{"145 Школа theMart":17.0,"Seoul Mun theMart":19.0,"Tashkent City TheMart":23.0,"Альфраганус theMart":15.0,"Беруни (Алпомыш) theMart":18.0,"Бульвар theMart":14.0,"Госпиталка theMart":19.0,"Дружба theMart":23.0,"Максим Горький theMart":5.0,"Минор theMart":10.0,"Саид Барака TheMart":31.0,"Сергели theMart":13.0,"Ц1 The Mart":23.0,"Ц1 ТАТА theMart":23.0,"Ц5 The Mart":10.0,"Чиланзар (Гагарина) theMart":23.0,"Шота Руставели theMart":10.0,"Юнусабад 4 theMart":27.0,"Яккачинар TheMart":20.0},"Сигареты Pine Green":{"145 Школа theMart":9.0,"Seoul Mun theMart":9.0,"Tashkent City TheMart":20.0,"Альфраганус theMart":6.0,"Беруни (Алпомыш) theMart":13.0,"Бульвар theMart":6.0,"Госпиталка theMart":17.0,"Дружба theMart":17.0,"Максим Горький theMart":19.0,"Минор theMart":14.0,"Саид Барака TheMart":10.0,"Сергели theMart":12.0,"Ц1 The Mart":14.0,"Ц1 ТАТА theMart":11.0,"Ц5 The Mart":10.0,"Чиланзар (Гагарина) theMart":14.0,"Шота Руставели theMart":7.0,"Юнусабад 4 theMart":11.0,"Яккачинар TheMart":17.0},"Сигареты Pine Green Grip Style":{"145 Школа theMart":10.0,"Seoul Mun theMart":10.0,"Tashkent City TheMart":9.0,"Альфраганус theMart":10.0,"Беруни (Алпомыш) theMart":10.0,"Бульвар theMart":20.0,"Госпиталка theMart":10.0,"Дружба theMart":10.0,"Максим Горький theMart":10.0,"Минор theMart":10.0,"Саид Барака TheMart":10.0,"Сергели theMart":10.0,"Ц1 The Mart":10.0,"Ц1 ТАТА theMart":10.0,"Ц5 The Mart":10.0,"Чиланзар (Гагарина) theMart":10.0,"Шота Руставели theMart":10.0,"Юнусабад 4 theMart":10.0},"Сигареты Pine Purple":{"145 Школа theMart":10.0,"Seoul Mun theMart":10.0,"Tashkent City TheMart":10.0,"Альфраганус theMart":9.0,"Беруни (Алпомыш) theMart":10.0,"Бульвар theMart":20.0,"Госпиталка theMart":10.0,"Дружба theMart":10.0,"Максим Горький theMart":10.0,"Минор theMart":10.0,"Саид Барака TheMart":10.0,"Сергели theMart":10.0,"Ц1 The Mart":10.0,"Ц1 ТАТА theMart":10.0,"Ц5 The Mart":9.0,"Чиланзар (Гагарина) theMart":10.0,"Шота Руставели theMart":10.0,"Юнусабад 4 theMart":10.0},"Сигареты Pine Purple Grip Style":{"145 Школа theMart":10.0,"Seoul Mun theMart":10.0,"Tashkent City TheMart":10.0,"Альфраганус theMart":10.0,"Беруни (Алпомыш) theMart":10.0,"Бульвар theMart":19.0,"Госпиталка theMart":10.0,"Дружба theMart":10.0,"Максим Горький theMart":10.0,"Минор theMart":10.0,"Саид Барака TheMart":10.0,"Сергели theMart":10.0,"Ц1 The Mart":10.0,"Ц1 ТАТА theMart":10.0,"Ц5 The Mart":9.0,"Чиланзар (Гагарина) theMart":10.0,"Шота Руставели theMart":10.0,"Юнусабад 4 theMart":10.0},"Сигареты Simple E-On Island Pink":{"145 Школа theMart":3.0,"Seoul Mun theMart":36.0,"Tashkent City TheMart":11.0,"Альфраганус theMart":10.0,"Беруни (Алпомыш) theMart":10.0,"Бульвар theMart":40.0,"Госпиталка theMart":35.0,"Дружба theMart":20.0,"Максим Горький theMart":9.0,"Минор theMart":28.0,"Саид Барака TheMart":21.0,"Сергели theMart":14.0,"Ц1 The Mart":26.0,"Ц1 ТАТА theMart":17.0,"Ц5 The Mart":18.0,"Чиланзар (Гагарина) theMart":14.0,"Шота Руставели theMart":18.0,"Юнусабад 4 theMart":8.0,"Яккачинар TheMart":20.0},"Сигареты Simple E-On Mystic Purple":{"Seoul Mun theMart":23.0,"Tashkent City TheMart":37.0,"Альфраганус theMart":15.0,"Беруни (Алпомыш) theMart":10.0,"Бульвар theMart":39.0,"Госпиталка theMart":36.0,"Дружба theMart":29.0,"Максим Горький theMart":19.0,"Минор theMart":18.0,"Саид Барака TheMart":17.0,"Сергели theMart":14.0,"Ц1 The Mart":17.0,"Ц1 ТАТА theMart":17.0,"Ц5 The Mart":16.0,"Чиланзар (Гагарина) theMart":8.0,"Шота Руставели theMart":16.0,"Юнусабад 4 theMart":19.0,"Яккачинар TheMart":18.0}},"sales":{"Сигареты Blooming Blue":{"145 Школа theMart":1,"Seoul Mun theMart":4,"Альфраганус theMart":5,"Бульвар theMart":2,"Дружба theMart":11,"Саид Барака TheMart":18,"Сергели theMart":4,"Ц1 ТАТА theMart":29,"Чиланзар (Гагарина) theMart":2,"Шота Руставели theMart":1},"Сигареты Blooming Frost ON Grip Style":{"145 Школа theMart":1,"Seoul Mun theMart":3,"Альфраганус theMart":2,"Бульвар theMart":4,"Максим Горький theMart":3,"Минор theMart":3,"Саид Барака TheMart":3,"Ц1 ТАТА theMart":3,"Ц5 The Mart":4,"Чиланзар (Гагарина) theMart":9,"Шота Руставели theMart":4},"Сигареты Blooming Silver":{"145 Школа theMart":2,"Seoul Mun theMart":2,"Tashkent City TheMart":3,"Беруни (Алпомыш) theMart":1,"Бульвар theMart":2,"Госпиталка theMart":1,"Дружба theMart":27,"Минор theMart":1,"Саид Барака TheMart":1,"Сергели theMart":2,"Ц1 The Mart":1,"Ц1 ТАТА theMart":11,"Чиланзар (Гагарина) theMart":1,"Шота Руставели theMart":1,"Юнусабад 4 theMart":1},"Сигареты Blooming Violet ON":{"145 Школа theMart":18,"Seoul Mun theMart":1,"Бульвар theMart":12,"Госпиталка theMart":1,"Дружба theMart":1,"Саид Барака TheMart":20,"Сергели theMart":10,"Ц1 ТАТА theMart":10,"Ц5 The Mart":1,"Чиланзар (Гагарина) theMart":10,"Яккачинар TheMart":1},"Сигареты Blooming Violet ON Grip Style":{"145 Школа theMart":1,"Seoul Mun theMart":5,"Tashkent City TheMart":6,"Бульвар theMart":11,"Дружба theMart":1,"Максим Горький theMart":3,"Минор theMart":1,"Саид Барака TheMart":1,"Сергели theMart":18,"Ц1 The Mart":3,"Ц1 ТАТА theMart":15,"Ц5 The Mart":1,"Чиланзар (Гагарина) theMart":16,"Шота Руставели theMart":7},"Сигареты Bohem Cavana Brown":{"145 Школа theMart":6,"Seoul Mun theMart":7,"Tashkent City TheMart":38,"Альфраганус theMart":2,"Беруни (Алпомыш) theMart":2,"Бульвар theMart":41,"Дружба theMart":6,"Максим Горький theMart":7,"Минор theMart":6,"Саид Барака TheMart":2,"Сергели theMart":2,"Ц1 The Mart":5,"Ц1 ТАТА theMart":6,"Ц5 The Mart":5,"Чиланзар (Гагарина) theMart":1,"Шота Руставели theMart":2,"Юнусабад 4 theMart":1,"Яккачинар TheMart":6},"Сигареты Bohem Cavana Demi":{"145 Школа theMart":1,"Seoul Mun theMart":15,"Tashkent City TheMart":28,"Альфраганус theMart":2,"Бульвар theMart":30,"Госпиталка theMart":1,"Дружба theMart":6,"Минор theMart":1,"Саид Барака TheMart":1,"Сергели theMart":5,"Ц1 ТАТА theMart":7,"Ц5 The Mart":4,"Чиланзар (Гагарина) theMart":1},"Сигареты Bohem Cavana Mojo":{"145 Школа theMart":3,"Seoul Mun theMart":10,"Tashkent City TheMart":13,"Альфраганус theMart":4,"Беруни (Алпомыш) theMart":1,"Бульвар theMart":13,"Госпиталка theMart":2,"Дружба theMart":2,"Максим Горький theMart":2,"Саид Барака TheMart":32,"Сергели theMart":3,"Ц1 The Mart":1,"Ц1 ТАТА theMart":2,"Ц5 The Mart":1,"Чиланзар (Гагарина) theMart":2,"Юнусабад 4 theMart":4,"Яккачинар TheMart":1},"Сигареты Bohem Cavana Red":{"145 Школа theMart":6,"Seoul Mun theMart":3,"Tashkent City TheMart":9,"Бульвар theMart":54,"Госпиталка theMart":1,"Дружба theMart":2,"Максим Горький theMart":8,"Саид Барака TheMart":1,"Сергели theMart":1,"Ц1 The Mart":2,"Ц1 ТАТА theMart":2,"Ц5 The Mart":4,"Чиланзар (Гагарина) theMart":4,"Шота Руставели theMart":1,"Юнусабад 4 theMart":1},"Сигареты Bohem Fiesta Brown":{"145 Школа theMart":7,"Seoul Mun theMart":2,"Tashkent City TheMart":64,"Альфраганус theMart":1,"Беруни (Алпомыш) theMart":2,"Бульвар theMart":21,"Дружба theMart":3,"Максим Горький theMart":2,"Минор theMart":2,"Саид Барака TheMart":3,"Чиланзар (Гагарина) theMart":2,"Юнусабад 4 theMart":3},"Сигареты Bohem Fiesta Original":{"145 Школа theMart":6,"Seoul Mun theMart":1,"Tashkent City TheMart":3,"Бульвар theMart":3,"Госпиталка theMart":5,"Шота Руставели theMart":2},"Сигареты Bohem Fiesta Red":{"145 Школа theMart":9,"Seoul Mun theMart":18,"Tashkent City TheMart":10,"Альфраганус theMart":1,"Бульвар theMart":17,"Госпиталка theMart":1,"Дружба theMart":4,"Максим Горький theMart":2,"Минор theMart":2,"Саид Барака TheMart":2,"Ц1 ТАТА theMart":1,"Шота Руставели theMart":1,"Яккачинар TheMart":12},"Сигареты Bohem Libre Red":{"145 Школа theMart":10,"Seoul Mun theMart":17,"Tashkent City TheMart":54,"Альфраганус theMart":19,"Бульвар theMart":61,"Госпиталка theMart":7,"Дружба theMart":2,"Максим Горький theMart":13,"Минор theMart":10,"Саид Барака TheMart":11,"Сергели theMart":15,"Ц1 The Mart":1,"Ц1 ТАТА theMart":2,"Ц5 The Mart":1,"Чиланзар (Гагарина) theMart":5,"Шота Руставели theMart":8,"Юнусабад 4 theMart":3},"Сигареты Bohem Signature Black Label":{"145 Школа theMart":4,"Seoul Mun theMart":5,"Tashkent City TheMart":12,"Альфраганус theMart":2,"Бульвар theMart":3,"Госпиталка theMart":4,"Дружба theMart":5,"Максим Горький theMart":4,"Саид Барака TheMart":1,"Сергели theMart":1,"Чиланзар (Гагарина) theMart":2,"Юнусабад 4 theMart":2},"Сигареты Esse Change":{"145 Школа theMart":258,"Seoul Mun theMart":420,"Tashkent City TheMart":982,"Альфраганус theMart":301,"Беруни (Алпомыш) theMart":91,"Бульвар theMart":1153,"Госпиталка theMart":187,"Дружба theMart":214,"Максим Горький theMart":129,"Минор theMart":146,"Саид Барака TheMart":195,"Сергели theMart":81,"Ц1 The Mart":106,"Ц1 ТАТА theMart":126,"Ц5 The Mart":49,"Чиланзар (Гагарина) theMart":90,"Шота Руставели theMart":214,"Юнусабад 4 theMart":70,"Яккачинар TheMart":25},"Сигареты Esse Change 1":{"145 Школа theMart":32,"Seoul Mun theMart":20,"Tashkent City TheMart":61,"Альфраганус theMart":11,"Беруни (Алпомыш) theMart":3,"Бульвар theMart":78,"Госпиталка theMart":7,"Дружба theMart":7,"Максим Горький theMart":5,"Минор theMart":10,"Саид Барака TheMart":15,"Сергели theMart":5,"Ц1 The Mart":7,"Ц1 ТАТА theMart":3,"Ц5 The Mart":6,"Чиланзар (Гагарина) theMart":3,"Шота Руставели theMart":5,"Юнусабад 4 theMart":1,"Яккачинар TheMart":26},"Сигареты Esse Change 1 Grip Style":{"145 Школа theMart":1,"Seoul Mun theMart":13,"Tashkent City TheMart":17,"Альфраганус theMart":4,"Бульвар theMart":31,"Госпиталка theMart":2,"Дружба theMart":6,"Максим Горький theMart":5,"Минор theMart":5,"Саид Барака TheMart":3,"Сергели theMart":3,"Ц1 The Mart":2,"Ц1 ТАТА theMart":4,"Ц5 The Mart":1,"Чиланзар (Гагарина) theMart":8,"Шота Руставели theMart":6,"Яккачинар TheMart":6},"Сигареты Esse Change Bing Grip Style":{"145 Школа theMart":17,"Seoul Mun theMart":22,"Tashkent City TheMart":11,"Альфраганус theMart":4,"Беруни (Алпомыш) theMart":1,"Бульвар theMart":34,"Госпиталка theMart":26,"Дружба theMart":4,"Максим Горький theMart":3,"Минор theMart":5,"Саид Барака TheMart":17,"Сергели theMart":8,"Ц1 The Mart":1,"Ц1 ТАТА theMart":1,"Ц5 The Mart":4,"Чиланзар (Гагарина) theMart":1,"Шота Руставели theMart":4,"Юнусабад 4 theMart":1},"Сигареты Esse Change Cold Black":{"145 Школа theMart":20,"Seoul Mun theMart":128,"Tashkent City TheMart":105,"Альфраганус theMart":67,"Беруни (Алпомыш) theMart":9,"Бульвар theMart":161,"Госпиталка theMart":45,"Дружба theMart":34,"Максим Горький theMart":43,"Минор theMart":67,"Саид Барака TheMart":81,"Сергели theMart":20,"Ц1 The Mart":37,"Ц1 ТАТА theMart":81,"Ц5 The Mart":13,"Чиланзар (Гагарина) theMart":70,"Шота Руставели theMart":30,"Юнусабад 4 theMart":13,"Яккачинар TheMart":5},"Сигареты Esse Change Double Tropic":{"145 Школа theMart":2,"Seoul Mun theMart":34,"Tashkent City TheMart":59,"Альфраганус theMart":5,"Беруни (Алпомыш) theMart":12,"Бульвар theMart":48,"Госпиталка theMart":38,"Дружба theMart":5,"Максим Горький theMart":14,"Саид Барака TheMart":22,"Сергели theMart":11,"Ц1 The Mart":3,"Ц1 ТАТА theMart":6,"Чиланзар (Гагарина) theMart":18,"Шота Руставели theMart":7,"Юнусабад 4 theMart":3,"Яккачинар TheMart":1},"Сигареты Esse Change Grip Style":{"145 Школа theMart":16,"Seoul Mun theMart":17,"Tashkent City TheMart":207,"Альфраганус theMart":25,"Беруни (Алпомыш) theMart":5,"Бульвар theMart":147,"Госпиталка theMart":7,"Дружба theMart":44,"Максим Горький theMart":9,"Минор theMart":13,"Саид Барака TheMart":31,"Сергели theMart":6,"Ц1 The Mart":7,"Ц1 ТАТА theMart":29,"Ц5 The Mart":9,"Чиланзар (Гагарина) theMart":62,"Шота Руставели theMart":11,"Юнусабад 4 theMart":4,"Яккачинар TheMart":2},"Сигареты Esse Change M":{"145 Школа theMart":49,"Seoul Mun theMart":41,"Tashkent City TheMart":82,"Альфраганус theMart":33,"Беруни (Алпомыш) theMart":13,"Бульвар theMart":111,"Госпиталка theMart":17,"Дружба theMart":65,"Максим Горький theMart":12,"Минор theMart":17,"Саид Барака TheMart":38,"Сергели theMart":7,"Ц1 The Mart":6,"Ц1 ТАТА theMart":4,"Ц5 The Mart":4,"Чиланзар (Гагарина) theMart":29,"Шота Руставели theMart":23,"Юнусабад 4 theMart":4},"Сигареты Esse Change UP":{"145 Школа theMart":5,"Seoul Mun theMart":26,"Tashkent City TheMart":65,"Альфраганус theMart":48,"Беруни (Алпомыш) theMart":9,"Бульвар theMart":182,"Госпиталка theMart":74,"Дружба theMart":69,"Максим Горький theMart":5,"Минор theMart":13,"Саид Барака TheMart":46,"Сергели theMart":14,"Ц1 The Mart":47,"Ц1 ТАТА theMart":17,"Ц5 The Mart":7,"Чиланзар (Гагарина) theMart":31,"Шота Руставели theMart":10,"Юнусабад 4 theMart":9,"Яккачинар TheMart":3},"Сигареты Esse Change UP Grip Style":{"145 Школа theMart":7,"Seoul Mun theMart":5,"Tashkent City TheMart":25,"Альфраганус theMart":23,"Беруни (Алпомыш) theMart":4,"Бульвар theMart":54,"Госпиталка theMart":10,"Дружба theMart":7,"Максим Горький theMart":2,"Минор theMart":1,"Саид Барака TheMart":7,"Сергели theMart":22,"Ц1 The Mart":23,"Ц1 ТАТА theMart":23,"Ц5 The Mart":1,"Чиланзар (Гагарина) theMart":5,"Шота Руставели theMart":5,"Юнусабад 4 theMart":1},"Сигареты Esse Sense Himalaya":{"145 Школа theMart":13,"Seoul Mun theMart":39,"Tashkent City TheMart":52,"Альфраганус theMart":41,"Беруни (Алпомыш) theMart":12,"Бульвар theMart":117,"Госпиталка theMart":39,"Дружба theMart":41,"Максим Горький theMart":21,"Минор theMart":10,"Саид Барака TheMart":22,"Сергели theMart":9,"Ц1 The Mart":6,"Ц1 ТАТА theMart":49,"Ц5 The Mart":7,"Чиланзар (Гагарина) theMart":34,"Шота Руставели theMart":17,"Юнусабад 4 theMart":33},"Сигареты Esse Sense Himalaya Demi толс.пач.":{"145 Школа theMart":27,"Seoul Mun theMart":4,"Tashkent City TheMart":72,"Альфраганус theMart":2,"Беруни (Алпомыш) theMart":4,"Бульвар theMart":77,"Госпиталка theMart":12,"Дружба theMart":26,"Максим Горький theMart":14,"Минор theMart":11,"Саид Барака TheMart":10,"Сергели theMart":10,"Ц1 The Mart":10,"Ц1 ТАТА theMart":17,"Ц5 The Mart":4,"Чиланзар (Гагарина) theMart":15,"Шота Руставели theMart":14,"Юнусабад 4 theMart":1,"Яккачинар TheMart":1},"Сигареты Esse Sense Himalaya Grip Style":{"145 Школа theMart":11,"Seoul Mun theMart":8,"Tashkent City TheMart":11,"Альфраганус theMart":12,"Беруни (Алпомыш) theMart":2,"Бульвар theMart":69,"Госпиталка theMart":11,"Дружба theMart":7,"Максим Горький theMart":8,"Минор theMart":5,"Саид Барака TheMart":2,"Сергели theMart":8,"Ц1 The Mart":3,"Ц1 ТАТА theMart":12,"Ц5 The Mart":4,"Шота Руставели theMart":1,"Юнусабад 4 theMart":3,"Яккачинар TheMart":5},"Сигареты Esse Silver Grip Style":{"145 Школа theMart":3,"Seoul Mun theMart":2,"Tashkent City TheMart":23,"Беруни (Алпомыш) theMart":1,"Бульвар theMart":32,"Госпиталка theMart":7,"Дружба theMart":6,"Максим Горький theMart":2,"Минор theMart":2,"Саид Барака TheMart":19,"Сергели theMart":1,"Ц1 ТАТА theMart":4,"Ц5 The Mart":2,"Чиланзар (Гагарина) theMart":14,"Шота Руставели theMart":1},"Сигареты Esse Special Gold":{"145 Школа theMart":2,"Seoul Mun theMart":10,"Tashkent City TheMart":32,"Альфраганус theMart":13,"Бульвар theMart":27,"Дружба theMart":5,"Максим Горький theMart":9,"Саид Барака TheMart":13,"Сергели theMart":2,"Ц1 ТАТА theMart":3,"Ц5 The Mart":1,"Чиланзар (Гагарина) theMart":3},"Сигареты Pine Blue KS":{"145 Школа theMart":8,"Seoul Mun theMart":10,"Tashkent City TheMart":7,"Альфраганус theMart":10,"Беруни (Алпомыш) theMart":2,"Бульвар theMart":17,"Госпиталка theMart":1,"Дружба theMart":1,"Максим Горький theMart":13,"Сергели theMart":2,"Ц1 The Mart":1,"Ц1 ТАТА theMart":8,"Чиланзар (Гагарина) theMart":1,"Юнусабад 4 theMart":3,"Яккачинар TheMart":4},"Сигареты Pine Green":{"145 Школа theMart":18,"Seoul Mun theMart":19,"Tashkent City TheMart":16,"Альфраганус theMart":24,"Беруни (Алпомыш) theMart":7,"Бульвар theMart":28,"Госпиталка theMart":9,"Дружба theMart":2,"Максим Горький theMart":2,"Минор theMart":4,"Саид Барака TheMart":8,"Сергели theMart":5,"Ц1 The Mart":7,"Ц1 ТАТА theMart":9,"Ц5 The Mart":5,"Чиланзар (Гагарина) theMart":3,"Шота Руставели theMart":13,"Юнусабад 4 theMart":5},"Сигареты Simple E-On Island Pink":{"145 Школа theMart":12,"Seoul Mun theMart":2,"Tashkent City TheMart":26,"Альфраганус theMart":8,"Бульвар theMart":8,"Сергели theMart":4,"Чиланзар (Гагарина) theMart":1,"Шота Руставели theMart":1,"Юнусабад 4 theMart":2},"Сигареты Simple E-On Mystic Purple":{"145 Школа theMart":12,"Seoul Mun theMart":1,"Альфраганус theMart":4,"Бульвар theMart":2,"Госпиталка theMart":3,"Максим Горький theMart":1,"Минор theMart":1,"Сергели theMart":2,"Ц1 The Mart":1,"Ц5 The Mart":2,"Чиланзар (Гагарина) theMart":3},"Сигареты Blooming Blue Grip Style":{"Seoul Mun theMart":4,"Альфраганус theMart":1,"Бульвар theMart":2,"Дружба theMart":1,"Максим Горький theMart":1,"Саид Барака TheMart":1,"Сергели theMart":20,"Ц1 ТАТА theMart":2},"Сигареты Bohem Cavana Original":{"Seoul Mun theMart":10,"Tashkent City TheMart":11,"Бульвар theMart":31,"Госпиталка theMart":4,"Дружба theMart":11,"Минор theMart":8,"Саид Барака TheMart":1,"Яккачинар TheMart":1},"Сигареты Bohem Libre Brown":{"Seoul Mun theMart":19,"Tashkent City TheMart":49,"Альфраганус theMart":8,"Беруни (Алпомыш) theMart":1,"Бульвар theMart":70,"Госпиталка theMart":10,"Дружба theMart":4,"Максим Горький theMart":27,"Минор theMart":6,"Саид Барака TheMart":2,"Сергели theMart":14,"Ц1 The Mart":6,"Ц1 ТАТА theMart":4,"Ц5 The Mart":2,"Чиланзар (Гагарина) theMart":3,"Шота Руставели theMart":1,"Юнусабад 4 theMart":7,"Яккачинар TheMart":1},"Сигареты Esse Black Grip Style":{"Seoul Mun theMart":2,"Tashkent City TheMart":4,"Альфраганус theMart":11,"Бульвар theMart":63,"Госпиталка theMart":6,"Дружба theMart":1,"Максим Горький theMart":2,"Сергели theMart":3,"Ц1 ТАТА theMart":2,"Ц5 The Mart":1,"Шота Руставели theMart":2},"Сигареты Esse Change Blue":{"Seoul Mun theMart":2,"Tashkent City TheMart":10,"Альфраганус theMart":2,"Бульвар theMart":43,"Госпиталка theMart":4,"Дружба theMart":1,"Максим Горький theMart":20,"Минор theMart":2,"Ц1 The Mart":1,"Ц1 ТАТА theMart":1,"Чиланзар (Гагарина) theMart":4,"Шота Руставели theMart":4},"Сигареты Esse Change S":{"Seoul Mun theMart":1,"Альфраганус theMart":5,"Шота Руставели theMart":2,"Юнусабад 4 theMart":1},"Сигареты Pine Blue":{"Seoul Mun theMart":7,"Tashkent City TheMart":8,"Альфраганус theMart":6,"Беруни (Алпомыш) theMart":1,"Бульвар theMart":30,"Госпиталка theMart":2,"Дружба theMart":4,"Максим Горький theMart":1,"Сергели theMart":1,"Ц1 ТАТА theMart":15,"Шота Руставели theMart":1},"Сигареты Esse Deep Brown":{"Tashkent City TheMart":9,"Ц5 The Mart":1,"Шота Руставели theMart":2,"Яккачинар TheMart":5},"Сигареты Pine Green Grip Style":{"Tashkent City TheMart":1},"Сигареты Pine Purple":{"Альфраганус theMart":1},"Сигареты Esse Change W":{"Бульвар theMart":12},"Сигареты Pine Purple Grip Style":{"Бульвар theMart":1,"Ц5 The Mart":1},"Сигареты Esse Change Double Island":{"Госпиталка theMart":15,"Дружба theMart":5,"Максим Горький theMart":14,"Минор theMart":10,"Саид Барака TheMart":24,"Ц1 The Mart":1,"Ц1 ТАТА theMart":2,"Ц5 The Mart":6,"Шота Руставели theMart":11,"Юнусабад 4 theMart":10}},"days":44,"label":"Zarrez · остатки на 15.12, продажи 01.11–14.12"};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const short=s=>String(s).replace(/\s*the\s*mart\s*/i,' ').trim();
+const fmt=n=>Math.round(n).toLocaleString('ru-RU');
+const num=v=>{if(v==null||v==='')return 0;if(typeof v==='number')return v;const n=parseFloat(String(v).replace(/[\s ]/g,'').replace(',','.'));return isNaN(n)?0:n};
+const key=n=>String(n).toLowerCase().replace(/\s+/g,' ').trim();
+const isRC=s=>/(^|\s)РЦ(\s|$)|распред|основной склад/i.test(s);
+const isJunk=s=>/просроч|брак|возврат|списан|недостач/i.test(s);
+const DAY=864e5;
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const pd=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const ru=s=>{const d=pd(s);return String(d.getDate()).padStart(2,'0')+'.'+String(d.getMonth()+1).padStart(2,'0')+'.'+String(d.getFullYear()).slice(2)};
+const daysOf=p=>Math.round((pd(p.to)-pd(p.from))/DAY)+1;
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+
+/* ---------- память ---------- */
+const EMPTY=()=>({v:1,periods:[],stock:null,snaps:[],mult:{},corr:{},log:[],lastOrder:null,changed:0,saved:0});
+let DB=EMPTY();
+const idb=()=>new Promise((ok,no)=>{try{const r=indexedDB.open('zakup-themart',2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('kv'))d.createObjectStore('kv');if(!d.objectStoreNames.contains('files'))d.createObjectStore('files')};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}catch(e){no(e)}});
+async function dbLoad(){try{const d=await idb();return await new Promise(ok=>{const q=d.transaction('kv').objectStore('kv').get('db');q.onsuccess=()=>ok(q.result||null);q.onerror=()=>ok(null)})}catch(e){try{return JSON.parse(localStorage.getItem('zk-db')||'null')}catch(_){return null}}}
+async function dbPut(){DB.changed=Date.now();if(DRV.on){DB.saved=DB.changed;settingsSoon()}try{const d=await idb();d.transaction('kv','readwrite').objectStore('kv').put(DB,'db')}catch(e){try{localStorage.setItem('zk-db',JSON.stringify(DB))}catch(_){}}memText()}
+
+let up={stock:null,fact:null,pending:null};
+let res=null,tab='order';
+try{tab=localStorage.getItem('zk-tab')||'order'}catch(e){}
+const demo=()=>!DB.periods.length;
+function view(){
+  const sp=[{from:'2026-11-01',to:'2026-12-14',file:'пример',sales:SAMPLE.sales,stores:SAMPLE.stores}],ss={date:'2026-12-15',file:'пример',stores:SAMPLE.stores,data:SAMPLE.stock};
+  return{periods:demo()?sp:DB.periods,stock:DB.stock||(demo()?ss:null)};
+}
+
+/* ---------- чтение отчётов 1С ---------- */
+function rows(buf){const wb=XLSX.read(buf instanceof Uint8Array?buf:new Uint8Array(buf),{type:'array',cellStyles:true});const ws=wb.Sheets[wb.SheetNames[0]];const r=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null,blankrows:true});const lv=(ws['!rows']||[]).map(x=>x&&x.level||0);r.lv=lv;return r}
+const cellIs=(c,re)=>c!=null&&re.test(String(c).trim());
+function detect(r){
+  const top=r.slice(0,20);
+  if(r.some(x=>x.some(c=>cellIs(c,/Итого по всем складам/))))return 'stockA';
+  if(top.some(x=>x.some(c=>cellIs(c,/^Свободный остаток/i)))||top.some(x=>cellIs(x[0],/^Место хранения/i)))return 'stockB';
+  if(top.some(x=>x.some(c=>cellIs(c,/накладн|^Поставщик:?$/i)))||top.some(x=>x.some(c=>cellIs(c,/^Товары?$/i))&&x.some(c=>cellIs(c,/^Количество/i))))return 'fact';
+  if(top.some(x=>x.filter(c=>cellIs(c,/^Количество$/i)).length>=2))return 'salesB';
+  if(r[0]&&r[0].some(c=>cellIs(c,/^Количество/i)))return 'salesA';
+  if(top.some(x=>x.some(c=>cellIs(c,/кратн/i))))return 'mult';
+  return null;
+}
+function parseStockB(r){
+  const h=r.findIndex(x=>cellIs(x[0],/^Место хранения/i));
+  let qc=r[0].findIndex(c=>cellIs(c,/^Количество/i));if(qc<0)qc=1;
+  const start=(h>=0?h:2)+1,L=[];
+  for(let i=start;i<r.length;i++){const n=r[i][0]==null?'':String(r[i][0]).trim();if(!n||n==='Итого')continue;L.push({n,q:num(r[i][qc]),lv:r.lv[i]||0})}
+  let isPlace;
+  const mx=Math.max(0,...L.map(x=>x.lv));
+  if(mx>0)isPlace=x=>x.lv===mx;
+  else{const cnt={};L.forEach(x=>cnt[x.n]=(cnt[x.n]||0)+1);isPlace=x=>cnt[x.n]>=3||/the\s*mart|склад/i.test(x.n)}
+  const data={},stores=[];let cur=null;
+  for(let i=0;i<L.length;i++){
+    const x=L[i];
+    if(isPlace(x)){if(!cur||isJunk(x.n))continue;if(!stores.includes(x.n))stores.push(x.n);if(x.q)cur[x.n]=(cur[x.n]||0)+x.q}
+    else{const nx=L[i+1];if(nx&&isPlace(nx)){cur=data[x.n]=data[x.n]||{}}else cur=null}
+  }
+  return{stores,data};
+}
+function parseSalesB(r){
+  const h=r.findIndex(x=>x.filter(c=>cellIs(c,/^Количество$/i)).length>=2);
+  const cols=[];r[h].forEach((c,i)=>{if(cellIs(c,/^Количество$/i)){const s=r[h-1]&&r[h-1][i]&&String(r[h-1][i]).trim();if(s&&!/^Итого/i.test(s))cols.push([i,s])}});
+  let uc=r[h].findIndex(c=>cellIs(c,/^Ед/i));
+  const sales={};
+  for(let i=h+1;i<r.length;i++){
+    const n=r[i][0]&&String(r[i][0]).trim();if(!n||/^Итого/i.test(n))continue;
+    if(uc>=0&&(r[i][uc]==null||r[i][uc]===''))continue;
+    cols.forEach(([c,s])=>{const q=num(r[i][c]);if(q){const o=sales[n]=sales[n]||{};o[s]=(o[s]||0)+q}});
+  }
+  return{stores:cols.map(c=>c[1]),sales};
+}
+function dateFromName(n){
+  const all=[...n.matchAll(/(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?/g)];if(!all.length)return null;
+  const x=all[all.length-1],t=new Date();let y=x[3]?+x[3]:t.getFullYear();if(y<100)y+=2000;
+  let d=new Date(y,x[2]-1,+x[1]);if(!x[3]&&d>t)d=new Date(y-1,x[2]-1,+x[1]);return iso(d);
+}
+function parseStock(r){
+  const h=r.findIndex(x=>x.some(c=>c&&String(c).includes('Итого по всем складам')));
+  if(h<0)throw Error('Это не похоже на отчёт остатков: нет строки «Итого по всем складам»');
+  const tc=r[h].findIndex(c=>c&&String(c).includes('Итого по всем складам'));
+  const cols=[];r[h].forEach((c,i)=>{if(i>tc&&c)cols.push([i,String(c).trim()])});
+  const data={};
+  for(let i=h+1;i<r.length;i++){
+    const n=r[i][0]&&String(r[i][0]).trim();
+    if(!n||n==='Итого'||n==='Номенклатура'||!/[a-zа-яё]/.test(n))continue;
+    const o=data[n]=data[n]||{};
+    cols.forEach(([c,s])=>{const v=num(r[i][c]);if(v)o[s]=(o[s]||0)+v});
+  }
+  return{stores:cols.map(c=>c[1]),data};
+}
+function parseSales(r){
+  const qc=r[0].findIndex(c=>c&&/Количество/i.test(c));
+  if(qc<0)throw Error('Это не похоже на отчёт продаж: нет колонки «Количество»');
+  let uc=r[1]?r[1].findIndex(c=>c&&/Ед/.test(c)):-1;if(uc<0)uc=2;
+  const sales={},stores=[];let cur=null;
+  for(let i=2;i<r.length;i++){
+    const n=r[i][0]&&String(r[i][0]).trim();if(!n)continue;
+    if(r[i][uc]==null||r[i][uc]===''){if(n!=='Итого'){cur=n;stores.push(n)}continue}
+    if(!cur)continue;
+    const q=num(r[i][qc]);if(!q)continue;
+    const o=sales[n]=sales[n]||{};o[cur]=(o[cur]||0)+q;
+  }
+  return{stores,sales};
+}
+function parseFact(r){
+  let h=-1,nc=-1,qc=-1,cc=-1;
+  for(let i=0;i<r.length&&h<0;i++){const x=r[i].map(c=>c==null?'':String(c).trim());const a=x.findIndex(c=>/^(Товары?|Номенклатура|Наименование)/i.test(c)),b=x.findIndex(c=>/^Количество/i.test(c));if(a>=0&&b>=0){h=i;nc=a;qc=b;cc=x.findIndex(c=>/^Код/i.test(c))}}
+  if(h<0)throw Error('В накладной не найдены колонки «Товары» и «Количество»');
+  let doc='',sup='';
+  for(let i=0;i<h;i++){const x=r[i].filter(c=>c!=null).map(String);if(!doc&&x.some(c=>/накладн|поступлен/i.test(c)))doc=x.find(c=>/накладн|поступлен/i.test(c));const k=x.findIndex(c=>/^Поставщик/i.test(c.trim()));if(k>=0&&x[k+1])sup=x[k+1].trim()}
+  const items=[];
+  for(let i=h+1;i<r.length;i++){
+    const n=r[i][nc]&&String(r[i][nc]).trim();
+    if(!n){if(r[i].some(c=>c&&/^Итого/i.test(String(c))))break;continue}
+    const q=num(r[i][qc]);if(q>0)items.push({it:n,q,code:cc>=0&&r[i][cc]?String(r[i][cc]):''});
+  }
+  if(!items.length)throw Error('В накладной не нашлось строк с количеством');
+  return{doc:doc.trim(),sup,items};
+}
+function parseMult(r){
+  const h=r.findIndex(x=>x.some(c=>c&&/кратн/i.test(c)));
+  if(h<0)throw Error('В справочнике не найдена колонка «Кратность»');
+  const H=r[h].map(c=>c?String(c):'');
+  let nc=H.findIndex(c=>/товар|номенклатур|наименован/i.test(c));if(nc<0)nc=0;
+  const mc=H.map((c,i)=>/кратн/i.test(c)?i:-1).filter(i=>i>=0);
+  const dc=mc.find(i=>/распред|рц|магазин/i.test(H[i]));
+  const oc=mc.find(i=>i!==dc)??mc[0];
+  let n=0;const out={};
+  for(let i=h+1;i<r.length;i++){
+    const name=r[i][nc];if(!name)continue;
+    const o=Math.round(num(r[i][oc])),d=dc!=null?Math.round(num(r[i][dc])):0;
+    if(!o&&!d)continue;
+    const m=out[key(name)]={};if(o>0)m.o=o;if(d>0)m.d=d;n++;
+  }
+  return out;
+}
+function datesFromName(n){
+  const m=n.match(/(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?\s*[-–_]\s*(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?/);if(!m)return null;
+  const today=new Date();let y2=m[6]?+m[6]:today.getFullYear();if(y2<100)y2+=2000;
+  let b=new Date(y2,m[5]-1,+m[4]);if(!m[6]&&b>today)b=new Date(y2-1,m[5]-1,+m[4]);
+  let y1=m[3]?+m[3]:b.getFullYear();if(y1<100)y1+=2000;
+  let a=new Date(y1,m[2]-1,+m[1]);if(!m[3]&&a>b)a=new Date(y1-1,m[2]-1,+m[1]);
+  return{from:iso(a),to:iso(b)};
+}
+
+/* ---------- прогноз продаж по истории ---------- */
+function P(){const g=id=>Math.max(0,+$(id).value||0);return{lead:g('pLead'),cycle:Math.max(1,g('pCycle')),safe:g('pSafe'),max:Math.max(1,g('pMax')),minTr:Math.max(1,g('pMinTr')),mult:Math.max(1,g('pMult')),hl:Math.max(7,g('pHL')),round:$('pRound').value,tr:$('pTr').checked}}
+const keysOf=p=>p._k||(Object.defineProperty(p,'_k',{value:new Set(Object.keys(p.sales).map(key)),enumerable:false,configurable:true}),p._k);
+function sameSrc(p,q){
+  // один поставщик/источник, если товары в отчётах заметно пересекаются
+  const A=keysOf(p),B=keysOf(q);if(!A.size||!B.size)return false;
+  let n=0;const [x,y]=A.size<B.size?[A,B]:[B,A];for(const k of x)if(y.has(k))n++;
+  return n/x.size>=0.3;
+}
+function rates(periods,hl,corr){
+  // продаж в день по товару и магазину: взвешенно по истории своего источника, свежие периоды весят больше
+  const out={};if(!periods.length)return out;
+  const ref=Math.max(...periods.map(p=>pd(p.to)));
+  const W=periods.map(p=>{const mid=(+pd(p.from)+ +pd(p.to))/2;return{p,w:0.5**(((ref-mid)/DAY)/hl),d:daysOf(p)}});
+  const n=W.length,M=W.map((a,i)=>W.map((b,j)=>i===j||sameSrc(a.p,b.p)));
+  const acc={};
+  W.forEach(({p,w},i)=>{for(const it in p.sales){const k=key(it);const a=acc[k]=acc[k]||{q:{},in:new Set(),first:p.from};a.in.add(i);if(p.from<a.first)a.first=p.from;for(const s in p.sales[it])a.q[s]=(a.q[s]||0)+w*p.sales[it][s]}});
+  for(const k in acc){
+    const a=acc[k];let den=0;
+    for(let j=0;j<n;j++){if(W[j].p.to<a.first)continue;let cov=a.in.has(j);if(!cov)for(const i of a.in)if(M[i][j]){cov=true;break}if(cov)den+=W[j].w*W[j].d}
+    const o=out[k]={};for(const s in a.q)o[s]=a.q[s]/den*((corr&&corr[s])||1);
+  }
+  return out;
+}
+function snapAt(P0){
+  // остатки на начало периода (±3 дня), если такой снимок есть и он про тот же товар
+  const t=+pd(P0.from);let best=null;
+  for(const sn of DB.snaps||[]){const dd=Math.abs(+pd(sn.date)-t)/DAY;if(dd<=3&&(!best||dd<best.dd))best={sn,dd}}
+  if(!best)return null;const K=keysOf(P0);let hit=0;for(const k of K)if(best.sn.data[k])hit++;
+  return K.size&&hit/K.size>=0.3?best.sn:null;
+}
+function learn(P0){
+  // перед добавлением периода сравниваем прогноз с фактом и поправляем магазины
+  const prev=DB.periods.filter(p=>p.to<P0.from&&sameSrc(p,P0));if(!prev.length)return null;
+  const f=rates(prev,P().hl,DB.corr),d=daysOf(P0),S={},sn=snapAt(P0),item={};
+  const act={};for(const it in P0.sales)act[key(it)]=P0.sales[it];
+  const keys=new Set([...Object.keys(act),...Object.keys(f)].filter(k=>f[k]));
+  let cut=0;
+  for(const k of keys){
+    const A=act[k]||{},F=f[k]||{};const st=sn?(sn.data[k]||{}):null;
+    let ia=0,iff=0;
+    for(const s of new Set([...Object.keys(A),...Object.keys(F)])){
+      if(isRC(s))continue;
+      const a=A[s]||0,fc=(F[s]||0)*d;ia+=a;iff+=fc;
+      if(st&&!(st[s]>0)&&a===0){cut++;continue}
+      const x=S[s]=S[s]||{a:0,f:0};x.a+=a;x.f+=fc;
+    }
+    item[k]=[ia,iff];
+  }
+  let ae=0,at=0;for(const k in item){ae+=Math.abs(item[k][0]-item[k][1]);at+=item[k][0]}
+  const ch=[];
+  let SA=0,SF=0;for(const s in S){SA+=S[s].a;SF+=S[s].f}const net=SF?SA/SF:1; // общий рост/спад сети учитывает вес свежих продаж, здесь — только перекос магазина
+  for(const s in S){if(S[s].f<20)continue;const ratio=S[s].a/S[s].f/net;if(Math.abs(ratio-1)<0.1)continue;const old=DB.corr[s]||1,nw=clamp(old*(1+0.3*(ratio-1)),0.85,1.2);DB.corr[s]=+nw.toFixed(3);if(Math.abs(nw-old)>=0.01)ch.push([s,old,nw])}
+  const e={from:P0.from,to:P0.to,acc:at?Math.max(0,1-ae/at):null,ch,cut,snap:sn?sn.date:null,net:+net.toFixed(2)};DB.log.push(e);return e;
+}
+
+/* ---------- расчёт ---------- */
+function alloc(total,st,d,shops,m){
+  // каждая упаковка уходит в магазин, где запаса меньше всего дней
+  const g={};shops.forEach(s=>g[s]=0);
+  const sel=shops.filter(s=>d[s]>0);let rr=0,left=total;
+  const pick=()=>{if(!sel.length)return shops[(rr++)%shops.length];let b=null,bv=Infinity;for(const s of sel){const v=(st[s]+g[s])/d[s];if(v<bv-1e-9||(Math.abs(v-bv)<1e-9&&d[s]>d[b])){b=s;bv=v}}return b};
+  while(left>=m&&shops.length){g[pick()]+=m;left-=m}
+  if(left>0&&shops.length)g[pick()]+=left;
+  return g;
+}
+function calc(){
+  const p=P(),T=p.lead+p.cycle+p.safe,V=view();
+  const R=rates(V.periods,p.hl,DB.corr);
+  const stStores=V.stock?V.stock.stores:[],stData=V.stock?V.stock.data:{};
+  const rcs=stStores.filter(isRC),shops=stStores.filter(s=>!isRC(s));
+  V.periods.forEach(q=>(q.stores||[]).forEach(s=>{if(!isRC(s)&&!shops.includes(s))shops.push(s)}));
+  const names={};for(const it in stData)names[key(it)]=it;V.periods.forEach(q=>{for(const it in q.sales)if(!names[key(it)])names[key(it)]=it});
+  const SK={};for(const it in stData)SK[key(it)]=stData[it];
+  const items=Object.keys(names).sort((a,b)=>names[a].localeCompare(names[b],'ru'));
+  const order=[],dist=[],trs=[],cov={},stEff={},rate={};
+  shops.forEach(s=>cov[s]={d:0,st:0,zero:0,dead:0});
+  for(const k of items){
+    const it=names[k],S=SK[k]||{},r=R[k]||{};
+    const d={},st={},need={},exc={};let net=0,netD=0,rc=0;
+    rcs.forEach(x=>rc+=Math.max(0,S[x]||0));
+    for(const s of shops){
+      d[s]=r[s]||0;st[s]=Math.max(0,S[s]||0);net+=st[s];netD+=d[s];
+      const t=Math.ceil(d[s]*T);need[s]=Math.max(0,t-st[s]);
+      exc[s]=Math.max(0,Math.floor(st[s]-Math.max(t,d[s]*p.max)));
+      const c=cov[s];c.d+=d[s];c.st+=st[s];if(d[s]>0&&st[s]===0)c.zero++;if(!d[s]&&st[s])c.dead+=st[s];
+    }
+    const need0=Object.values(need).reduce((a,b)=>a+b,0);
+    const se={...st};
+    if(p.tr){
+      for(const s of shops.slice().sort((a,b)=>need[b]-need[a])){
+        while(need[s]>=p.minTr){
+          let src=null;const used=x=>trs.some(t=>t.it===it&&t.from===x&&t.to===s);
+          for(const x of shops){if(x===s||exc[x]<p.minTr)continue;if(src===null||(used(x)&&!used(src))||(used(x)===used(src)&&exc[x]>exc[src]))src=x}
+          const q=src?Math.min(need[s],exc[src]):0;if(q<p.minTr)break;
+          need[s]-=q;exc[src]-=q;se[s]+=q;se[src]-=q;trs.push({it,from:src,to:s,q});
+        }
+      }
+    }
+    stEff[k]=se;rate[k]=d;
+    const rem=Object.values(need).reduce((a,b)=>a+b,0);
+    const m=DB.mult[k]||{},mo=m.o||p.mult,md=m.d||mo;
+    const fromRC=Math.min(rc,rem);let toOrder=rem-fromRC,o=0;
+    if(toOrder>0){o=p.round==='up'?Math.ceil(toOrder/mo)*mo:Math.round(toOrder/mo)*mo;if(o===0&&net===0)o=mo}
+    if(o||fromRC)dist.push({it,give:alloc(fromRC+o,se,d,shops,md)});
+    order.push({k,it,netD,net,days:netD?net/netD:Infinity,need0,rem,o,mo,md});
+  }
+  let fact=null;
+  if(up.fact){
+    fact={...up.fact,rows:up.fact.items.map(x=>{
+      const k=key(x.it),m=DB.mult[k]||{},md=m.d||m.o||p.mult;
+      const d=rate[k]||Object.fromEntries(shops.map(s=>[s,0])),se=stEff[k]||Object.fromEntries(shops.map(s=>[s,Math.max(0,(SK[k]||{})[s]||0)]));
+      const known=!!R[k];
+      const ord=DB.lastOrder&&DB.lastOrder.items[k];
+      return{...x,k,md,known,ord:ord==null?null:ord,give:alloc(x.q,se,d,shops,md)};
+    })};
+  }
+  return{p,T,shops,order,dist,trs,cov,fact,V};
+}
+
+/* ---------- вывод ---------- */
+function memText(){
+  const n=DB.periods.length;
+  let t;
+  if(!n)t='Память пуста — сейчас показан пример Zarrez. Загрузите свои отчёты, и программа начнёт копить историю.';
+  else{const a=DB.periods.reduce((x,p)=>p.from<x?p.from:x,'9'),b=DB.periods.reduce((x,p)=>p.to>x?p.to:x,'0');
+    const acc=DB.log.filter(e=>e.acc!=null).slice(-1)[0];
+    t=`В памяти ${n} ${n===1?'период':n<5?'периода':'периодов'} продаж: ${ru(a)}–${ru(b)}`+(DB.stock?(()=>{const D=Object.values(DB.stock.dates||{}),a=D.length?D.reduce((x,y)=>y<x?y:x):DB.stock.date,b=DB.stock.date;return a!==b?` · остатки на ${ru(a)}–${ru(b)}`:` · остатки на ${ru(b)}`})():' · остатки не загружены')+(acc?` · точность прогноза ${Math.round(acc.acc*100)}%`:' · точность появится после второго периода');}
+  $('memText').textContent=t;
+  const w=$('bSave');w.hidden=DRV.on;w.classList.toggle('warn',DB.changed>DB.saved&&n>0);w.textContent=DB.changed>DB.saved&&n>0?'Сохраните базу в файл':'Сохранить базу в файл';
+}
+function kpi(){
+  const r=res,o=r.order.reduce((a,x)=>a+x.o,0),oi=r.order.filter(x=>x.o).length;
+  const tq=r.trs.reduce((a,x)=>a+x.q,0),routes=new Set(r.trs.map(t=>t.from+'→'+t.to)).size;
+  const st=r.order.reduce((a,x)=>a+x.net,0),dd=r.order.reduce((a,x)=>a+x.netD,0);
+  const zero=Object.values(r.cov).reduce((a,c)=>a+c.zero,0),dead=Object.values(r.cov).reduce((a,c)=>a+c.dead,0);
+  const f=r.fact?r.fact.rows.reduce((a,x)=>a+x.q,0):0;
+  $('kpi').innerHTML=[
+    ['hl',fmt(o)+' шт',`заказ поставщику · ${oi} позиций`],
+    r.fact?['',fmt(f)+' шт',`приход по факту · ${r.fact.rows.length} позиций распределено`]:['',fmt(tq)+' шт',`перемещения · ${routes} маршрутов`],
+    ['',dd?fmt(st/dd)+' дн.':'—',`запас сети: ${fmt(st)} шт при ${fmt(dd)} шт/день`],
+    ['',String(zero),`товар продаётся, а в магазине ноль · ${fmt(dead)} шт лежат без продаж`]
+  ].map(([c,b,s])=>`<div class="${c}"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+}
+const multInput=(k,f,ph)=>`<input class="mi" data-k="${esc(k)}" data-f="${f}" type="number" min="1" inputmode="numeric" value="${(DB.mult[k]||{})[f]||''}" placeholder="${ph}" aria-label="Кратность">`;
+const views={
+  order(){
+    const all=$('view').dataset.all==='1',L=res.order.filter(x=>all||x.o);
+    return `<h2>Заказ поставщику</h2><p class="sub">Норма запаса — ${res.T} дн. продаж на магазин. Кратность можно вписать прямо в таблице: заказ пересчитается сразу, а значение сохранится в память. Пустое поле — кратность по умолчанию (${res.p.mult}). ${res.p.tr?'Сначала учтены перемещения между магазинами.':''}</p>
+    <div class="scroll"><table class="stack"><thead><tr><th>Товар</th><th>Продажи/день</th><th>Остаток сети</th><th>Дней запаса</th><th>Не хватает</th><th>${res.p.tr?'После перемещений':'К заказу'}</th><th>Кратность</th><th>Заказ, шт</th></tr></thead><tbody>
+    ${L.map(x=>`<tr><td>${esc(x.it)}</td><td>${x.netD.toFixed(1)}</td><td>${fmt(x.net)}</td><td>${isFinite(x.days)?fmt(x.days):'—'}</td><td>${fmt(x.need0)}</td><td>${fmt(x.rem)}</td><td>${multInput(x.k,'o',res.p.mult)}</td><td class="${x.o?'go':'z'}" data-oq="${esc(x.k)}">${fmt(x.o)}</td></tr>`).join('')||'<tr><td colspan="8">Заказывать нечего — запаса хватает.</td></tr>'}
+    </tbody></table></div><button class="ghost more" id="tgAll">${all?'Только к заказу':'Показать все '+res.order.length+' позиций'}</button>`;
+  },
+  dist(){
+    if(!res.dist.length)return `<h2>Распределение заказа</h2><p class="sub">Нечего распределять: заказ пустой.</p>`;
+    const sh=res.shops.filter(s=>res.dist.some(x=>x.give[s]));
+    return `<h2>Распределение заказа по магазинам</h2><p class="sub">План, если поставщик привезёт ровно столько, сколько заказали. Отгрузка той же кратностью, что и заказ: каждая упаковка уходит туда, где запаса меньше всего дней. Если привезли другое количество — загрузите приходную накладную, и смотрите вкладку «Приход по факту».</p>
+    <div class="scroll"><table><thead><tr><th>Товар</th>${sh.map(s=>`<th>${esc(short(s))}</th>`).join('')}<th>Всего</th></tr></thead><tbody>
+    ${res.dist.map(x=>`<tr><td>${esc(x.it)}</td>${sh.map(s=>`<td class="${x.give[s]?'':'z'}">${x.give[s]||'·'}</td>`).join('')}<td class="go">${fmt(Object.values(x.give).reduce((a,b)=>a+b,0))}</td></tr>`).join('')}
+    </tbody></table></div>`;
+  },
+  fact(){
+    if(!res.fact)return `<h2>Приход по факту</h2><div class="empty">Загрузите приходную накладную из 1С в поле «Приход по факту» вверху. Программа распределит фактическое количество по магазинам: по продажам из памяти, текущим остаткам и кратности.</div>`;
+    const F=res.fact,sh=res.shops.filter(s=>F.rows.some(x=>x.give[s])),unk=F.rows.filter(x=>!x.known);
+    return `<h2>Приход по факту${F.sup?' · '+esc(F.sup):''}</h2><p class="sub">${esc((F.doc||'Приходная накладная').replace(/\.$/,''))}. Каждая упаковка уходит в магазин, где после прихода запаса будет меньше всего дней. ${DB.lastOrder?'Колонка «Заказано» — из последнего скачанного заказа ('+ru(DB.lastOrder.date)+').':''}</p>
+    ${unk.length?`<p class="sub err">Нет истории продаж: ${esc(unk.map(x=>x.it).join('; '))}. Эти товары разложены поровну. Загрузите отчёт продаж, где они есть, — и распределение станет точным.</p>`:''}
+    <div class="scroll"><table><thead><tr><th>Товар</th>${DB.lastOrder?'<th>Заказано</th>':''}<th>Пришло</th><th>Кратн.</th>${sh.map(s=>`<th>${esc(short(s))}</th>`).join('')}</tr></thead><tbody>
+    ${F.rows.map(x=>`<tr><td>${esc(x.it)}</td>${DB.lastOrder?`<td class="${x.ord!=null&&x.ord!==x.q?'bad':''}">${x.ord==null?'·':fmt(x.ord)}</td>`:''}<td class="go">${fmt(x.q)}</td><td>${x.md}</td>${sh.map(s=>`<td class="${x.give[s]?'':'z'}">${x.give[s]?fmt(x.give[s]):'·'}</td>`).join('')}</tr>`).join('')}
+    </tbody></table></div><button class="ghost more" id="fClear">Убрать накладную</button>`;
+  },
+  tr(){
+    if(!res.trs.length)return `<h2>Перемещения</h2><p class="sub">${res.p.tr?'Перемещать нечего.':'Перемещения выключены в параметрах.'}</p>`;
+    const g={};res.trs.forEach(t=>{(g[t.from+'\u0000'+t.to]=g[t.from+'\u0000'+t.to]||[]).push(t)});
+    const R=Object.entries(g).sort((a,b)=>b[1].reduce((s,t)=>s+t.q,0)-a[1].reduce((s,t)=>s+t.q,0));
+    return `<h2>Перемещения между магазинами</h2><p class="sub">Сгруппировано по маршрутам: один маршрут — одна поездка. Берём излишек там, где запас больше ${res.p.max} дн., и везём туда, где не хватает до нормы. Минимум ${res.p.minTr} шт.</p>
+    <div class="scroll"><table><thead><tr><th>Товар</th><th>Шт</th></tr></thead><tbody>
+    ${R.map(([k,L])=>{const [f,t]=k.split('\u0000');return `<tr class="route"><td colspan="2">${esc(short(f))} → ${esc(short(t))} · ${fmt(L.reduce((s,x)=>s+x.q,0))} шт</td></tr>`+L.map(x=>`<tr><td>${esc(x.it)}</td><td class="go">${fmt(x.q)}</td></tr>`).join('')}).join('')}
+    </tbody></table></div>`;
+  },
+  cov(){
+    const L=res.shops.map(s=>({s,...res.cov[s],days:res.cov[s].d?res.cov[s].st/res.cov[s].d:Infinity})).sort((a,b)=>b.days-a.days);
+    const mx=Math.max(...L.filter(x=>isFinite(x.days)).map(x=>x.days),1);
+    return `<h2>Запас по магазинам</h2><p class="sub">На сколько дней продаж хватит текущего остатка. Розовым — больше ${res.p.max} дн. «Поправка» — чему программа научилась: если магазин стабильно продаёт больше прогноза, поправка выше 1.</p>
+    <div class="scroll"><table class="stack"><thead><tr><th>Магазин</th><th>Продажи/день</th><th>Остаток</th><th>Дней запаса</th><th>Нулей при продажах</th><th>Без продаж, шт</th><th>Поправка</th></tr></thead><tbody>
+    ${L.map(x=>`<tr><td>${esc(short(x.s))}</td><td>${x.d.toFixed(1)}</td><td>${fmt(x.st)}</td><td><span class="bar">${isFinite(x.days)?fmt(x.days):'—'}<i class="${x.days>res.p.max?'hi':''}" style="width:${isFinite(x.days)?Math.max(4,x.days/mx*90):0}px"></i></span></td><td>${x.zero||'·'}</td><td>${x.dead?fmt(x.dead):'·'}</td><td class="${DB.corr[x.s]&&DB.corr[x.s]!==1?'':'z'}">${(DB.corr[x.s]||1).toFixed(2)}</td></tr>`).join('')}
+    </tbody></table></div>`;
+  },
+  mul(){
+    const only=$('view').dataset.only==='1',L=res.order.filter(x=>!only||!DB.mult[x.k]);
+    return `<h2>Справочник кратностей</h2><p class="sub">Распределение с РЦ идёт той же кратностью, что и заказ; вторую колонку заполняйте, только если по магазинам возите другой упаковкой. Пустое поле — кратность по умолчанию (${res.p.mult}). Кратности хранятся в памяти и попадают в файл базы.</p>
+    <div class="row"><button class="ghost" id="mOnly">${only?'Показать все':'Только без кратности'}</button><button class="ghost" id="mSave">Скачать справочник</button><label class="btn"><input type="file" id="fMult" accept=".xlsx,.xls">Загрузить справочник</label></div>
+    <div class="scroll"><table class="stack"><thead><tr><th>Товар</th><th>Кратность заказа</th><th>С РЦ, если отличается</th></tr></thead><tbody>
+    ${L.map(x=>`<tr><td>${esc(x.it)}</td><td>${multInput(x.k,'o',res.p.mult)}</td><td>${multInput(x.k,'d',(DB.mult[x.k]||{}).o||res.p.mult)}</td></tr>`).join('')}
+    </tbody></table></div>`;
+  },
+  mem(){
+    const P0=DB.periods.slice().sort((a,b)=>a.from<b.from?1:-1);
+    return `<h2>Память программы</h2><p class="sub">${DRV.on?`Всё хранится в общей базе команды: отчёты, накладные, кратности и последний заказ. При каждом открытии программа собирает память из отчётов в базе, поэтому у Анны, Яны и у вас одинаковые данные. Удалить период — значит удалить его отчёт из базы.`:'Здесь всё, что программа знает: периоды продаж, последние остатки, кратности и чему она научилась. Память хранится в этом браузере. Чтобы не потерять её и перенести на другой компьютер, сохраняйте базу в файл после каждой загрузки продаж.'}</p>
+    ${DRV.on?'':'<div class="row"><button id="bSave2">Сохранить базу в файл</button><label class="btn"><input type="file" id="fBase" accept=".json">Загрузить базу из файла</label><button class="ghost" id="bWipe">Очистить память</button></div>'}
+    <h3>Периоды продаж</h3>
+    ${P0.length?`<div class="scroll"><table class="stack"><thead><tr><th>Период</th><th>Дней</th><th>Товаров</th><th>Продано, шт</th><th>Файл</th><th></th></tr></thead><tbody>
+    ${P0.map(p=>{let q=0,n=0;for(const it in p.sales){n++;for(const s in p.sales[it])q+=p.sales[it][s]}return `<tr><td>${ru(p.from)}–${ru(p.to)}</td><td>${daysOf(p)}</td><td>${n}</td><td>${fmt(q)}</td><td>${esc(p.file||'')}</td><td><button class="ghost" data-del="${esc(p.from+'|'+p.to)}">Удалить</button></td></tr>`}).join('')}
+    </tbody></table></div>`:'<div class="empty">Пока пусто. Загрузите отчёт продаж — он станет первым периодом.</div>'}
+    <h3>Чему научилась</h3>
+    ${DB.log.length?`<div class="scroll"><table class="stack"><thead><tr><th>Период</th><th>Точность прогноза</th><th>Продажи сети к прогнозу</th><th>Учтены остатки</th><th>Поправки по магазинам</th></tr></thead><tbody>
+    ${DB.log.slice().reverse().map(e=>`<tr><td>${ru(e.from)}–${ru(e.to)}</td><td>${e.acc==null?'—':Math.round(e.acc*100)+'%'}</td><td>${e.net?(e.net>=1?'+':'')+Math.round((e.net-1)*100)+'%':'—'}</td><td>${e.snap?'на '+ru(e.snap)+(e.cut?', без '+e.cut+' пустых полок':''):'нет'}</td><td>${e.ch.length?esc(e.ch.map(([s,a,b])=>short(s)+' '+a.toFixed(2)+'→'+b.toFixed(2)).join(', ')):'без изменений'}</td></tr>`).join('')}
+    </tbody></table></div>`:'<div class="empty">Обучение начнётся со второго периода продаж того же поставщика: программа сравнит свой прогноз с тем, что продалось на самом деле. Если загрузить остатки на начало периода, она не будет учиться на днях, когда товара не было на полке.</div>'}`;
+  }
+};
+
+function show(){
+  if(!views[tab])tab='order';
+  document.querySelectorAll('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
+  $('view').innerHTML=views[tab]();
+  const on=(id,f)=>{const e=$(id);if(e)e.onclick=f};
+  on('tgAll',()=>{$('view').dataset.all=$('view').dataset.all==='1'?'0':'1';show()});
+  on('mOnly',()=>{$('view').dataset.only=$('view').dataset.only==='1'?'0':'1';show()});
+  on('mSave',()=>{const wb=XLSX.utils.book_new();const a=[['Товар','Кратность заказа','Кратность распределения'],...res.order.map(x=>{const m=DB.mult[x.k]||{};return[x.it,m.o||'',m.d||'']})];const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=[{wch:44},{wch:18},{wch:22}];XLSX.utils.book_append_sheet(wb,ws,'Кратности');saveFile('Справочник кратностей.xlsx',XLSX.write(wb,{bookType:'xlsx',type:'array'}))});
+  on('fClear',()=>{up.fact=null;$('nFact').textContent='Приходная накладная из 1С';run()});
+  on('bSave2',saveBase);
+  on('bWipe',e=>{const b=e.target;if(b.dataset.sure){DB=EMPTY();dbPut();say('Память очищена','ok');run()}else{b.dataset.sure='1';b.textContent='Точно очистить? Нажмите ещё раз';b.classList.remove('ghost')}});
+  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const [f,t]=b.dataset.del.split('|');const P1=DB.periods.find(p=>p.from===f&&p.to===t);if(DRV.on&&P1){if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Удалить отчёт из базы?';b.classList.remove('ghost');return}driveDelete(P1.file).catch(e=>say(driveMsg(e),'err'));return}DB.periods=DB.periods.filter(p=>!(p.from===f&&p.to===t));dbPut();run()});
+  const fm=$('fMult');if(fm)fm.onchange=e=>e.target.files[0]&&take('mult',e.target.files[0]);
+  const fb=$('fBase');if(fb)fb.onchange=e=>e.target.files[0]&&loadBase(e.target.files[0]);
+  document.querySelectorAll('.mi').forEach(i=>i.onchange=()=>{const k=i.dataset.k,v=Math.max(0,Math.round(+i.value||0));const m=DB.mult[k]=DB.mult[k]||{};if(v)m[i.dataset.f]=v;else delete m[i.dataset.f];if(!m.o&&!m.d)delete DB.mult[k];dbPut();res=calc();kpi();document.querySelectorAll('[data-oq]').forEach(c=>{const x=res.order.find(o=>o.k===c.dataset.oq);if(x){c.textContent=fmt(x.o);c.className=x.o?'go':'z'}})});
+}
+function say(t,c){$('msg').innerHTML=t?`<span class="${c||''}">${esc(t)}</span>`:''}
+function run(){try{res=calc();kpi();show();memText()}catch(e){say(e.message,'err');console.error(e)}}
+
+/* ---------- загрузка файлов ---------- */
+const KIND={stockA:'остатки',stockB:'остатки',salesA:'продажи',salesB:'продажи',fact:'приходная накладная',mult:'справочник кратностей'};
+function mergeStock(s,file){
+  const date=dateFromName(file)||iso(new Date());
+  const S=DB.stock=DB.stock||{stores:[],data:{},dates:{},date:date,file:''};
+  if(!S.dates)S.dates={};
+  const byKey={};for(const n in S.data)byKey[key(n)]=n;
+  let n=0,older=0;
+  for(const it in s.data){
+    const k=key(it);
+    if(S.dates[k]&&S.dates[k]>date){older++;continue}
+    if(byKey[k])delete S.data[byKey[k]];
+    S.data[it]=s.data[it];S.dates[k]=date;n++;
+  }
+  s.stores.forEach(x=>{if(!S.stores.includes(x))S.stores.push(x)});
+  if(date>=(S.date||'')){S.date=date;S.file=file}
+  DB.snaps=DB.snaps||[];let sn=DB.snaps.find(x=>x.date===date);if(!sn){sn={date,data:{}};DB.snaps.push(sn)}
+  for(const it in s.data)sn.data[key(it)]=s.data[it];
+  DB.snaps.sort((a,b)=>a.date<b.date?-1:1);if(DB.snaps.length>40)DB.snaps=DB.snaps.slice(-40);
+  return{n,older,date};
+}
+function addPeriod(P0){
+  // тот же поставщик и пересекающиеся даты: если новый период стыкуется с краем старого — вычитаем его из старого и укорачиваем; иначе заменяем товары
+  const K=keysOf(P0),hit=[];
+  const addD=(x,n)=>{const d=pd(x);d.setDate(d.getDate()+n);return iso(d)};
+  DB.periods.forEach(q=>{if(q.to<P0.from||q.from>P0.to||!sameSrc(q,P0))return;
+    let nf=null,nt=null;
+    if(P0.from>q.from&&P0.to>=q.to){nf=q.from;nt=addD(P0.from,-1)}        // новый закрывает конец старого
+    else if(P0.from<=q.from&&P0.to<q.to){nf=addD(P0.to,1);nt=q.to}         // новый закрывает начало старого
+    if(nf&&P0.to<=q.to&&P0.from>=q.from){
+      // точное вычитание возможно, только если новый период целиком внутри старого
+      for(const it in P0.sales){const o=q.sales[it];if(!o)continue;for(const s in P0.sales[it]){if(o[s]!=null){o[s]=Math.max(0,o[s]-P0.sales[it][s]);if(!o[s])delete o[s]}}if(!Object.keys(o).length)delete q.sales[it]}
+      hit.push(ru(q.from)+'–'+ru(q.to)+' → '+ru(nf)+'–'+ru(nt));q.from=nf;q.to=nt;
+    }else{
+      for(const it of Object.keys(q.sales))if(K.has(key(it)))delete q.sales[it];
+      hit.push(ru(q.from)+'–'+ru(q.to));
+    }
+    delete q._k;
+  });
+  DB.periods=DB.periods.filter(q=>Object.keys(q.sales).length&&q.to>=q.from);
+  const e1=learn(P0);
+  DB.periods.push(P0);DB.periods.sort((a,b)=>a.from<b.from?-1:1);
+  let t=`продажи ${ru(P0.from)}–${ru(P0.to)} добавлены в память`;
+  if(hit.length)t+=` (скорректированы: ${hit.join(', ')})`;
+  if(e1&&e1.acc!=null)t+=`, точность прошлого прогноза ${Math.round(e1.acc*100)}%`;
+  return t;
+}
+function parseAny(r){
+  const k=detect(r);if(!k)throw Error('формат не распознан');
+  const p=k==='stockA'?parseStock(r):k==='stockB'?parseStockB(r):k==='salesA'?parseSales(r):k==='salesB'?parseSalesB(r):k==='fact'?parseFact(r):parseMult(r);
+  return{k,p};
+}
+const ORD={stockA:0,stockB:0,mult:1,salesA:2,salesB:2,fact:3};
+const sortKey=g=>g.k.startsWith('stock')?(dateFromName(g.name)||''):g.k.startsWith('sales')?((datesFromName(g.name)||{}).from||''):'';
+function ingest(items,quiet){
+  // применяет разобранные отчёты к памяти по порядку: остатки, кратности, продажи (по датам), накладные
+  items=items.slice().sort((a,b)=>ORD[a.k]-ORD[b.k]||(sortKey(a)<sortKey(b)?-1:sortKey(a)>sortKey(b)?1:0));
+  const out=[],bad=[];let pend=null,toFact=false;
+  for(const g of items){
+    try{
+      const name=g.name,p=g.p;
+      if(g.k==='stockA'||g.k==='stockB'){const m=mergeStock(p,name);if(!quiet)$('nStock').textContent=name+' · '+Object.keys(p.data).length+' позиций';out.push(`${name}: остатки на ${ru(m.date)}, ${m.n} позиций`+(m.older?` (${m.older} пропущено — в памяти есть свежее)`:''))}
+      else if(g.k==='mult'){Object.assign(DB.mult,p);out.push(`${name}: кратности для ${Object.keys(p).length} товаров`)}
+      else if(g.k==='fact'){up.fact=p;if(!quiet)$('nFact').textContent=name+' · '+p.items.length+' позиций';toFact=true;out.push(`${name}: накладная, ${p.items.length} позиций`)}
+      else{const dt=datesFromName(name);
+        if(dt){out.push(name+': '+addPeriod({from:dt.from,to:dt.to,file:name,sales:p.sales,stores:p.stores,added:Date.now()}));if(!quiet)$('nSales').textContent=name+' · в памяти'}
+        else if(!pend)pend={name,p,bytes:g.bytes};
+        else bad.push(name+': в названии нет дат периода, загрузите его отдельно');}
+    }catch(e){bad.push(g.name+': '+e.message)}
+  }
+  return{out,bad,pend,toFact};
+}
+function report(out,bad){say([...out.map(x=>'✓ '+x),...bad.map(x=>'✗ '+x)].join(' · '),bad.length&&!out.length?'err':'ok')}
+function askDates(pend){
+  up.pending=pend;
+  $('pendText').textContent=`${pend.name}: ${Object.keys(pend.p.sales).length} товаров, ${pend.p.stores.length} магазинов. В названии файла нет дат — укажите период продаж.`;
+  $('pFrom').value='';$('pTo').value='';$('pend').hidden=false;$('pend').scrollIntoView({block:'nearest'});
+}
+async function takeMany(files){
+  say('');
+  if(typeof XLSX==='undefined'){say('Модуль Excel ещё загружается, попробуйте через секунду (нужен интернет)','err');return}
+  const items=[],bad=[];
+  for(const f of files){
+    try{const bytes=new Uint8Array(await f.arrayBuffer());const r=rows(bytes);items.push({name:f.name,bytes,...parseAny(r)})}
+    catch(e){bad.push(f.name+': '+e.message)}
+  }
+  if(DRV.on){await driveTake(items,bad);return}
+  const res1=ingest(items);
+  if(items.length)dbPut();
+  if(res1.pend)askDates(res1.pend);
+  if(res1.toFact)tab='fact';
+  report(res1.out,[...bad,...res1.bad]);run();
+}
+const take=(kind,file)=>takeMany([file]);
+const dd=s=>{const [y,m,d]=s.split('-');return d+'.'+m+'.'+y};
+$('pendForm').addEventListener('submit',async e=>{
+  e.preventDefault();const p=up.pending;if(!p)return;
+  const from=$('pFrom').value,to=$('pTo').value;if(!from||!to||to<from){say('Проверьте даты периода','err');return}
+  up.pending=null;$('pend').hidden=true;
+  const name=p.name.replace(/\.xlsx?$/i,'')+`_${dd(from)}-${dd(to)}.xlsx`;
+  if(DRV.on){await driveTake([{name,k:'salesA',p:p.p,bytes:p.bytes,kk:true}],[]);return}
+  const t=addPeriod({from,to,file:name,sales:p.p.sales,stores:p.p.stores,added:Date.now()});
+  dbPut();$('nSales').textContent=p.name+' · в памяти';say('✓ '+p.name+': '+t,'ok');run();
+});
+$('pCancel').onclick=()=>{up.pending=null;$('pend').hidden=true};
+
+[['stock','fStock','dStock'],['sales','fSales','dSales'],['fact','fFact','dFact']].forEach(([k,i,d])=>{
+  $(i).onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)takeMany(f)};
+  const z=$(d);
+  z.addEventListener('dragover',e=>{e.preventDefault();z.classList.add('on')});
+  z.addEventListener('dragleave',()=>z.classList.remove('on'));
+  z.addEventListener('drop',e=>{e.preventDefault();z.classList.remove('on');const f=[...e.dataTransfer.files];if(f.length)takeMany(f)});
+});
+document.querySelectorAll('[role=tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;try{localStorage.setItem('zk-tab',tab)}catch(e){}show()});
+$('pf').addEventListener('input',run);
+$('pf').addEventListener('submit',e=>e.preventDefault());
+
+/* ---------- файлы: база и Excel ---------- */
+let dl=null;
+async function saveFile(fn,buf,type){
+  try{
+    if(dl){await dl.save({filename:fn,data:typeof buf==='string'?buf:new Uint8Array(buf)});return true}
+    const u=URL.createObjectURL(new Blob([buf],{type:type||'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));const a=document.createElement('a');a.href=u;a.download=fn;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);return true;
+  }catch(e){if(e&&e.code!=='declined')say('Не удалось сохранить файл'+(e&&e.code?' ('+e.code+')':''),'err');return false}
+}
+const stamp=()=>{const d=new Date();return String(d.getDate()).padStart(2,'0')+'.'+String(d.getMonth()+1).padStart(2,'0')};
+async function saveBase(){
+  const t=Date.now();const ok=await saveFile(`База закупа ${stamp()}.json`,JSON.stringify({...DB,saved:t}),'application/json');
+  if(ok){DB.saved=t;DB.changed=t-1;try{const d=await idb();d.transaction('kv','readwrite').objectStore('kv').put(DB,'db')}catch(e){}memText();say('База сохранена в файл','ok')}
+}
+async function loadBase(file){
+  try{const d=JSON.parse(await file.text());if(!d||d.v!==1||!Array.isArray(d.periods))throw Error();
+    DB={...EMPTY(),...d};DB.saved=DB.changed=Date.now();await dbPut();DB.saved=DB.changed;memText();say(`База загружена: ${DB.periods.length} периодов продаж`,'ok');run()}
+  catch(e){say('Это не файл базы закупа','err')}
+}
+$('bSave').onclick=saveBase;
+function book(){
+  const r=res,wb=XLSX.utils.book_new();
+  const add=(n,a)=>{const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=a[0].map((_,i)=>({wch:i?12:42}));XLSX.utils.book_append_sheet(wb,ws,n)};
+  add('Заказ',[['Товар','Продажи/день','Остаток сети','Дней запаса','Не хватает','После перемещений','Кратность','Заказ, шт'],...r.order.filter(x=>x.o).map(x=>[x.it,+x.netD.toFixed(2),x.net,isFinite(x.days)?Math.round(x.days):'',x.need0,x.rem,x.mo,x.o])]);
+  add('Распределение заказа',[['Товар',...r.shops.map(short),'Всего'],...r.dist.map(x=>[x.it,...r.shops.map(s=>x.give[s]||''),Object.values(x.give).reduce((a,b)=>a+b,0)])]);
+  if(r.fact)add('Приход по факту',[['Товар','Заказано','Пришло','Кратность',...r.shops.map(short)],...r.fact.rows.map(x=>[x.it,x.ord==null?'':x.ord,x.q,x.md,...r.shops.map(s=>x.give[s]||'')])]);
+  add('Перемещения',[['Откуда','Куда','Товар','Шт'],...r.trs.slice().sort((a,b)=>(a.from+a.to).localeCompare(b.from+b.to,'ru')).map(t=>[short(t.from),short(t.to),t.it,t.q])]);
+  add('Запас по магазинам',[['Магазин','Продажи/день','Остаток','Дней запаса','Нулей при продажах','Без продаж, шт','Поправка'],...r.shops.map(s=>{const c=r.cov[s];return[short(s),+c.d.toFixed(1),c.st,c.d?Math.round(c.st/c.d):'',c.zero,c.dead,DB.corr[s]||1]})]);
+  return XLSX.write(wb,{bookType:'xlsx',type:'array'});
+}
+$('xl').onclick=async()=>{
+  const ok=await saveFile(`Заказ и распределение ${stamp()}.xlsx`,book());
+  if(ok&&!demo()){const items={};res.order.forEach(x=>{if(x.o)items[x.k]=x.o});DB.lastOrder={date:iso(new Date()),items};dbPut()}
+};
+
+/* ---------- Supabase: общая база команды ---------- */
+const SB_URL='https://wsojqamyarthgtlaqkqm.supabase.co',SB_KEY='sb_publishable_1C7Gh8-_XVAueIAeKHbDKA_jg-MDx_K',BUCKET='zakup-files';
+const DRV={on:false,sb:null,user:null,role:null,files:[],busy:false,synced:0,err:''};
+const ROOT='Supabase',SETF='zakup_settings';
+let MEMC={};
+async function cacheGet(id){try{const d=await idb();return await new Promise(ok=>{const q=d.transaction('files').objectStore('files').get(id);q.onsuccess=()=>ok(q.result||null);q.onerror=()=>ok(null)})}catch(e){return null}}
+async function cachePut(id,v){try{const d=await idb();d.transaction('files','readwrite').objectStore('files').put(v,id)}catch(e){}}
+function driveMsg(e){
+  const m=(e&&(e.message||e.error_description||e.msg))||String(e||'');
+  if(/Failed to fetch|NetworkError|network/i.test(m))return 'Нет связи с базой. Проверьте интернет — работаю с последней копией.';
+  if(/row-level security|permission denied|42501/i.test(m))return 'Нет прав на это действие. Попросите Олега дать вам роль редактора.';
+  if(/JWT|expired|session/i.test(m))return 'Сессия истекла — войдите заново.';
+  return m||'Ошибка базы данных';
+}
+function driveBar(){
+  const b=$('drv');if(!b)return;
+  if(!DRV.sb){b.hidden=true;return}
+  b.hidden=false;
+  if(DRV.busy){b.innerHTML=`<span>${esc(DRV.busy)}</span>`;return}
+  if(DRV.err){b.innerHTML=`<span class="err">${esc(DRV.err)}</span> <button id="drvGo">Повторить</button>`;$('drvGo').onclick=()=>driveSync();return}
+  if(DRV.on){const t=new Date(DRV.synced);b.innerHTML=`<span class="ok">База ✓</span> <span>${esc(DRV.user)}${DRV.role==='viewer'?' (просмотр)':''} · ${DRV.files.length} отчётов · обновлено ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}</span> <button class="ghost" id="drvSync">Обновить</button> <button class="ghost" id="drvPw">Сменить пароль</button> <button class="ghost" id="drvOut">Выйти</button>`;$('drvPw').onclick=()=>showNewPass(false);$('drvSync').onclick=()=>driveSync();$('drvOut').onclick=async()=>{await DRV.sb.auth.signOut();location.reload()}}
+}
+function showLogin(msg){
+  $('login').hidden=false;$('lgMsg').textContent=msg||'';$('lgMsg').className=msg?'err':'';
+  setTimeout(()=>{try{$('lgEmail').focus()}catch(e){}},50);
+}
+function showNewPass(recovery){$('newpass').hidden=false;$('npCancel').hidden=!!recovery;$('npMsg').textContent='';$('npText').textContent=recovery?'Вы перешли по ссылке из письма. Придумайте новый пароль не короче 8 символов.':'Придумайте пароль не короче 8 символов. Его знаете только вы.';setTimeout(()=>{try{$('npPass').focus()}catch(e){}},50)}
+$('npCancel').onclick=()=>{$('newpass').hidden=true};
+$('npForm').addEventListener('submit',async e=>{
+  e.preventDefault();const a=$('npPass').value,b=$('npPass2').value;
+  if(a!==b){$('npMsg').textContent='Пароли не совпадают.';$('npMsg').className='err';return}
+  $('npBtn').disabled=true;$('npMsg').textContent='Сохраняю…';$('npMsg').className='';
+  const {error}=await DRV.sb.auth.updateUser({password:a});
+  $('npBtn').disabled=false;$('npPass').value='';$('npPass2').value='';
+  if(error){$('npMsg').textContent=/weak|short|least/i.test(error.message)?'Слишком простой пароль — сделайте длиннее и добавьте цифры.':driveMsg(error);$('npMsg').className='err';return}
+  $('newpass').hidden=true;say('✓ Пароль изменён','ok');
+  const {data}=await DRV.sb.auth.getSession();if(!data.session)showLogin('Пароль изменён — войдите с новым паролем.');else if(!DRV.on)await afterLogin(data.session.user);
+});
+$('lgForgot').onclick=async()=>{
+  const email=$('lgEmail').value.trim();
+  if(!email){showLogin('Впишите почту, и я пришлю на неё ссылку для нового пароля.');return}
+  $('lgMsg').textContent='Отправляю письмо…';$('lgMsg').className='';
+  const {error}=await DRV.sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});
+  if(error){showLogin(driveMsg(error));return}
+  $('lgMsg').textContent=`Если ${email} есть в системе, на неё придёт письмо со ссылкой. Откройте её на этом же устройстве.`;$('lgMsg').className='ok';
+};
+async function sbStart(){
+  if(typeof supabase==='undefined'||!supabase.createClient){say('Не загрузился модуль базы данных — нужен интернет. Работаю с последней копией.','err');return}
+  DRV.sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
+  let rec=/type=recovery/.test(location.hash);
+  DRV.sb.auth.onAuthStateChange((ev)=>{if(ev==='PASSWORD_RECOVERY'){rec=true;$('login').hidden=true;showNewPass(true)}});
+  const {data}=await DRV.sb.auth.getSession();
+  if(rec&&data.session){history.replaceState(null,'',location.pathname);$('login').hidden=true;showNewPass(true);return}
+  if(!data.session){showLogin();return}
+  await afterLogin(data.session.user);
+}
+async function afterLogin(user){
+  DRV.user=(user.email||'').toLowerCase();
+  $('login').hidden=true;
+  const {data,error}=await DRV.sb.from('zakup_team').select('email,role').eq('email',DRV.user).maybeSingle();
+  if(error){DRV.err=driveMsg(error);driveBar();return}
+  if(!data){await DRV.sb.auth.signOut();showLogin(`Почта ${DRV.user} не добавлена в команду закупа. Попросите Олега добавить её.`);return}
+  DRV.role=data.role;DRV.on=true;
+  await driveSync();
+}
+$('lgForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const email=$('lgEmail').value.trim(),password=$('lgPass').value;
+  $('lgBtn').disabled=true;$('lgMsg').textContent='Вхожу…';$('lgMsg').className='';
+  const {data,error}=await DRV.sb.auth.signInWithPassword({email,password});
+  $('lgBtn').disabled=false;$('lgPass').value='';
+  if(error){showLogin(/Invalid login/i.test(error.message)?'Неверная почта или пароль.':driveMsg(error));return}
+  await afterLogin(data.user);
+});
+async function driveSync(){
+  if(!DRV.on)return;
+  DRV.err='';DRV.busy='Загружаю данные из базы…';driveBar();
+  try{
+    const {data:list,error}=await DRV.sb.from('zakup_reports').select('id,name,kind,created_at').order('created_at');
+    if(error)throw error;
+    DRV.files=list;
+    const need=[];
+    for(const f of list){if(f.kind==='fact')continue;const c=MEMC[f.id]||await cacheGet(f.id);if(c)MEMC[f.id]=c;else need.push(f.id)}
+    for(let i=0;i<need.length;i+=5){
+      DRV.busy=`Загружаю отчёты: ${Math.min(i+5,need.length)} из ${need.length}`;driveBar();
+      const {data:rows2,error:e2}=await DRV.sb.from('zakup_reports').select('id,name,kind,parsed').in('id',need.slice(i,i+5));
+      if(e2)throw e2;
+      for(const r of rows2){const c={name:r.name,k:r.kind,p:r.parsed};MEMC[r.id]=c;await cachePut(r.id,c)}
+    }
+    const {data:set,error:e3}=await DRV.sb.from('zakup_settings').select('mult,last_order').eq('id',1).maybeSingle();
+    if(e3)throw e3;
+    rebuild(list.filter(f=>f.kind!=='fact'&&MEMC[f.id]).map(f=>({...MEMC[f.id],name:f.name,id:f.id})),{mult:(set&&set.mult)||{},lastOrder:set&&set.last_order});
+    DRV.busy=false;DRV.synced=Date.now();driveBar();run();
+  }catch(e){DRV.busy=false;DRV.err=driveMsg(e);driveBar()}
+}
+function rebuild(items,set){
+  const keepFact=up.fact;
+  DB=EMPTY();DB.mult=set.mult||{};DB.lastOrder=set.lastOrder||null;
+  ingest(items,true);
+  up.fact=keepFact;
+  DB.saved=DB.changed=Date.now();
+  idb().then(d=>d.transaction('kv','readwrite').objectStore('kv').put(DB,'db')).catch(()=>{});
+}
+let setT=null;
+function settingsSoon(){clearTimeout(setT);setT=setTimeout(saveSettings,1500)}
+async function saveSettings(){
+  if(!DRV.on||DRV.role==='viewer')return;
+  const {error}=await DRV.sb.from('zakup_settings').update({mult:DB.mult,last_order:DB.lastOrder,updated_at:new Date().toISOString()}).eq('id',1);
+  if(error)say('Кратности не сохранились в базу: '+driveMsg(error),'err');
+}
+const XLM='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+async function putReport(name,k,p,bytes){
+  const old=DRV.files.find(f=>f.name===name);
+  let path=null;
+  if(bytes){
+    path=`${k==='fact'?'invoices':'reports'}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.xlsx`;
+    const {error:se}=await DRV.sb.storage.from(BUCKET).upload(path,new Blob([bytes],{type:XLM}),{contentType:XLM,upsert:false});
+    if(se)path=null; // исходник не обязателен, расчёт идёт по разобранным данным
+  }
+  let oldPath=null;
+  if(old){const {data:o}=await DRV.sb.from('zakup_reports').select('storage_path').eq('id',old.id).maybeSingle();oldPath=o&&o.storage_path}
+  const {data,error}=await DRV.sb.from('zakup_reports').upsert({name,kind:k,parsed:p,storage_path:path},{onConflict:'name'}).select('id,name,kind,created_at').single();
+  if(error){if(path)DRV.sb.storage.from(BUCKET).remove([path]);throw error}
+  if(oldPath&&oldPath!==path)DRV.sb.storage.from(BUCKET).remove([oldPath]);
+  if(old){delete MEMC[old.id]}
+  DRV.files=DRV.files.filter(f=>f.name!==name).concat([data]);
+  if(k!=='fact'){const c={name,k,p};MEMC[data.id]=c;await cachePut(data.id,c)}
+  return{replaced:!!old};
+}
+async function driveTake(items,bad){
+  const out=[];let pend=null,toFact=false,touched=false;
+  if(DRV.role==='viewer'){bad.push('у вас доступ только на просмотр — загружать отчёты может редактор');items=items.filter(g=>g.k==='fact')}
+  for(const g of items){
+    try{
+      if(g.k==='mult'){Object.assign(DB.mult,g.p);await saveSettings();out.push(`${g.name}: кратности для ${Object.keys(g.p).length} товаров сохранены`);continue}
+      if(g.k==='fact'){
+        up.fact=g.p;toFact=true;$('nFact').textContent=g.name+' · '+g.p.items.length+' позиций';
+        if(DRV.role!=='viewer'){DRV.busy='Сохраняю накладную…';driveBar();try{await putReport(g.name,'fact',g.p,g.bytes);out.push(`${g.name}: накладная сохранена`)}catch(e){out.push(`${g.name}: накладная (в базу не сохранилась: ${driveMsg(e)})`)}}
+        else out.push(`${g.name}: накладная`);
+        continue;
+      }
+      let name=g.name;
+      if(g.k.startsWith('sales')&&!g.kk&&!datesFromName(name)){if(!pend)pend={name,p:g.p,bytes:g.bytes};else bad.push(name+': в названии нет дат периода, загрузите его отдельно');continue}
+      if(g.k.startsWith('stock')&&!/(\d{1,2})\.(\d{1,2})/.test(name))name=name.replace(/\.xlsx?$/i,'')+`_${dd(iso(new Date()))}.xlsx`;
+      DRV.busy=`Сохраняю в базу: ${name}`;driveBar();
+      const r=await putReport(name,g.k,g.p,g.bytes);
+      out.push(`${name}: сохранён`+(r.replaced?' (заменил прежний)':''));touched=true;
+    }catch(e){bad.push(g.name+': '+driveMsg(e))}
+  }
+  DRV.busy=false;
+  if(touched){
+    const items2=DRV.files.filter(f=>f.kind!=='fact'&&MEMC[f.id]).map(f=>({...MEMC[f.id],name:f.name,id:f.id}));
+    rebuild(items2,{mult:DB.mult,lastOrder:DB.lastOrder});
+    const upd=new Set(items.filter(g=>g.k.startsWith('sales')).map(g=>{const d=datesFromName(g.name);return d&&d.from+'|'+d.to}));
+    const learned=DB.log.filter(e=>e.acc!=null&&upd.has(e.from+'|'+e.to)).map(e=>`${ru(e.from)}–${ru(e.to)}: точность прогноза ${Math.round(e.acc*100)}%`);
+    if(learned.length)out.push('обучение: '+learned.join(', '));
+  }
+  driveBar();
+  if(pend)askDates(pend);
+  if(toFact)tab='fact';
+  report(out,bad);run();
+}
+async function driveDelete(name){
+  const f=DRV.files.find(x=>x.name===name);if(!f)return;
+  const {data:o}=await DRV.sb.from('zakup_reports').select('storage_path').eq('id',f.id).maybeSingle();
+  const {error}=await DRV.sb.from('zakup_reports').delete().eq('id',f.id);
+  if(error){say(driveMsg(error),'err');return}
+  if(o&&o.storage_path)DRV.sb.storage.from(BUCKET).remove([o.storage_path]);
+  delete MEMC[f.id];DRV.files=DRV.files.filter(x=>x!==f);
+  rebuild(DRV.files.filter(x=>x.kind!=='fact'&&MEMC[x.id]).map(x=>({...MEMC[x.id],name:x.name,id:x.id})),{mult:DB.mult,lastOrder:DB.lastOrder});
+  driveBar();say(`✓ ${name} удалён из базы`,'ok');run();
+}
+
+(async()=>{
+  const d=await dbLoad();
+  if(d&&d.v===1)DB={...EMPTY(),...d};
+  else{try{const m=JSON.parse(localStorage.getItem('zk-mult')||'null');if(m)DB.mult=m}catch(e){}}
+  run();
+})();
+if(window.claude&&claude.use)claude.use('downloads').then(x=>{if(x)dl=x}).catch(()=>{});
+sbStart();
+}
+</script>
+</body>
+</html>
