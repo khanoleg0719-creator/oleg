@@ -24,6 +24,25 @@ th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;whit
 th:first-child,td:first-child{text-align:left;white-space:normal;min-width:220px}
 @media(max-width:600px){th:first-child,td:first-child{min-width:150px}}
 th{font-weight:600;color:var(--mute);font-size:13px;background:var(--bg)}
+header.bar{background:var(--em);color:#fff;position:sticky;top:0;z-index:20}
+header.bar .wrap{width:100%;display:flex;align-items:center;gap:10px;min-height:56px;flex-wrap:wrap;padding-block:6px}
+header.bar .logo{font-size:20px;font-weight:800}
+header.bar .sp{flex:1}
+header.bar button,header.bar #drv button{min-height:36px;padding:0 12px;font-size:14px;border-color:#fff;color:#fff;background:transparent}
+header.bar #drv{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px}
+header.bar #drv .ok{color:#fff}
+header.bar #drv .err{color:#ffe3e8}
+section.up{padding-top:18px}
+.drop1{display:grid;gap:4px;border:2px dashed var(--em);border-radius:14px;padding:18px 20px;cursor:pointer;background:var(--card)}
+.drop1:hover,.drop1.on{background:light-dark(#e9f7f0,#0d2d20)}
+.drop1 b{font-size:18px;color:var(--emd)}
+.drop1 span{font-size:14px;color:var(--mute)}
+.drop1 input{position:absolute;opacity:0;width:1px;height:1px}
+.memt{margin:10px 0 0;font-size:14px;color:var(--mute)}
+#msg{margin-top:8px;font-size:14px}
+#msg:empty{display:none}
+#msg details summary{cursor:pointer}
+#msg details div{margin-top:6px;line-height:1.7}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -56,18 +75,13 @@ th{font-weight:600;color:var(--mute);font-size:13px;background:var(--bg)}
 .pend input{min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);color:var(--ink)}
 .pend p{margin:0 0 10px}
 </style>
-<header class="top">
- <div class="wrap">
-  <h1>Заказ, распределение и перемещения</h1>
-  <p>Загружайте из 1С остатки и продажи. Каждый отчёт сохраняется в общей базе команды и добавляется в память программы: чем больше история, тем точнее расчёт. Когда приедет товар, загрузите приходную накладную — программа распределит то, что пришло по факту. Формат отчёта программа определяет сама: можно бросить сразу несколько файлов в любое поле.</p>
-  <div class="load">
-   <label class="drop" id="dStock"><input type="file" id="fStock" accept=".xlsx,.xls" multiple><b>Остатки по складам</b><span id="nStock">Перетащите файл или нажмите. Сюда же — справочник поставщика с фото и кратностью</span></label>
-   <label class="drop" id="dSales"><input type="file" id="fSales" accept=".xlsx,.xls" multiple><b>Продажи за период</b><span id="nSales">Можно несколько файлов сразу — добавятся в память</span></label>
-   <label class="drop" id="dFact"><input type="file" id="fFact" accept=".xlsx,.xls" multiple><b>Приход по факту</b><span id="nFact">Приходная накладная из 1С</span></label>
-  </div>
- </div>
-</header>
-<div class="mem"><div class="wrap"><span id="memText">Загрузка памяти…</span><span class="sp"></span><span id="drv" hidden></span><span id="msg"></span><button class="ghost" id="bSave">Сохранить базу в файл</button></div></div>
+<header class="bar"><div class="wrap"><b class="logo">Закуп theMart</b><span class="sp"></span><span id="drv" hidden></span><button class="ghost sm" id="bSave">Сохранить базу в файл</button></div></header>
+<section class="wrap up">
+ <label class="drop1" id="dAll"><input type="file" id="fAll" accept=".xlsx,.xls" multiple><b>＋ Загрузить файлы</b><span>Перетащите сюда отчёты 1С (остатки, продажи), приходную накладную или справочник поставщика. Можно несколько сразу — программа сама разберёт.</span></label>
+ <p id="memText" class="memt"></p><div id="msg"></div>
+ <div hidden><label id="dStock"><input type="file" id="fStock"><span id="nStock"></span></label><label id="dSales"><input type="file" id="fSales"><span id="nSales"></span></label><label id="dFact"><input type="file" id="fFact"><span id="nFact"></span></label></div>
+</section>
+
 <style>
 #login,#newpass{position:fixed;inset:0;z-index:50;background:var(--em);display:grid;place-items:center;padding:20px}
 #login[hidden],#newpass[hidden]{display:none}
@@ -82,7 +96,9 @@ th{font-weight:600;color:var(--mute);font-size:13px;background:var(--bg)}
 <div class="pend" id="pend" hidden><div class="wrap"><p id="pendText"></p><form id="pendForm"><label>Продажи с<input type="date" id="pFrom" required></label><label>по<input type="date" id="pTo" required></label><button type="submit">Добавить в память</button><button type="button" class="ghost" id="pCancel">Отмена</button></form></div></div>
 
 <style>
-.params{padding:20px 0;border-bottom:1px solid var(--line)}
+.params{padding:10px 0;border-bottom:1px solid var(--line)}
+.params summary{cursor:pointer;font-weight:600;padding:8px 0;color:var(--emd)}
+.params form{margin-top:10px}
 .params form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
 .params label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:4px}
 .params input,.params select{min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;background:var(--card);color:var(--ink)}
@@ -90,7 +106,18 @@ th{font-weight:600;color:var(--mute);font-size:13px;background:var(--bg)}
 .params .chk input{width:22px;min-height:22px}
 .hint{font-size:13px;color:var(--mute);margin:10px 0 0}
 </style>
-<section class="params" id="parSec"><div class="wrap">
+
+
+<style>
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));border-bottom:1px solid var(--line)}
+.kpi div{padding:20px;border-right:1px solid var(--line)}
+.kpi b{display:block;font-size:clamp(30px,4vw,44px);font-weight:800;line-height:1.05}
+.kpi span{font-size:14px;color:var(--mute)}
+.kpi .hl{background:var(--pk)}
+.kpi .hl span{color:var(--ink)}
+</style>
+<section class="wrap" id="kpiSec" hidden><div id="repHead"></div><div class="kpi" id="kpi"></div></section>
+<section class="params" id="parSec"><div class="wrap"><details id="parDet"><summary>⚙ Настройки расчёта</summary>
  <form id="pf">
   <label>Срок поставки, дней<input type="number" id="pLead" min="0" value="5"></label>
   <label>Заказ раз в, дней<input type="number" id="pCycle" min="1" value="3"></label>
@@ -103,18 +130,8 @@ th{font-weight:600;color:var(--mute);font-size:13px;background:var(--bg)}
   <label class="chk"><input type="checkbox" id="pTr" checked>Сначала перемещения, потом заказ</label>
   <label class="chk"><input type="checkbox" id="pRC" checked>Вычитать остаток основного склада (РЦ) из заказа</label>
  </form>
- <p class="hint">Продажи в день считаются по всей истории в памяти: свежие недели весят больше старых. Норма на магазин = продажи в день × (срок поставки + цикл заказа + страховой запас). Каждый новый период продаж программа сравнивает со своим прогнозом и поправляет расчёт по магазинам, где ошибалась больше чем на 10%. Точность прогноза — по товару в целом по сети.</p>
+ <p class="hint">Продажи в день считаются по всей истории в памяти: свежие недели весят больше старых. Норма на магазин = продажи в день × (срок поставки + цикл заказа + страховой запас). Каждый новый период продаж программа сравнивает со своим прогнозом и поправляет расчёт по магазинам, где ошибалась больше чем на 10%. Точность прогноза — по товару в целом по сети.</p></details>
 </div></section>
-
-<style>
-.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));border-bottom:1px solid var(--line)}
-.kpi div{padding:20px;border-right:1px solid var(--line)}
-.kpi b{display:block;font-size:clamp(30px,4vw,44px);font-weight:800;line-height:1.05}
-.kpi span{font-size:14px;color:var(--mute)}
-.kpi .hl{background:var(--pk)}
-.kpi .hl span{color:var(--ink)}
-</style>
-<section class="wrap" id="kpiSec" hidden><div id="repHead"></div><div class="kpi" id="kpi"></div></section>
 
 <style>
 .tabs{display:flex;gap:8px;flex-wrap:wrap;padding:18px 0 10px;align-items:center}
@@ -129,10 +146,15 @@ th{font-weight:600;color:var(--mute);font-size:13px;background:var(--bg)}
 td.z{color:var(--mute)}
 img.ph{width:48px;height:48px;object-fit:contain;border-radius:8px;background:#fff;border:1px solid var(--line);vertical-align:middle}
 td.pc{width:60px;padding:4px 6px}
+td.pc,th.pc{min-width:0!important;width:64px}
+td.pc+td,th.pc+th{text-align:left;white-space:normal;min-width:220px}
 #repHead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:18px 0 6px;font-size:15px}
 #repHead b{font-size:20px}
 .grp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin:0 0 16px}
-.grp label{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:start;padding:16px;border:2px solid var(--line);border-radius:14px;cursor:pointer;background:var(--card)}
+.grp .card{display:grid;gap:6px;align-content:start;padding:18px;border:2px solid var(--line);border-radius:14px;background:var(--card)}
+.grp .gb{margin-top:8px;background:var(--em);border-color:var(--em);color:#fff;justify-self:start}
+.memd{margin-top:28px;border-top:1px solid var(--line);padding-top:10px}
+.memd>summary{cursor:pointer;font-weight:600;color:var(--emd);padding:8px 0}
 .grp label:has(input:checked){border-color:var(--em)}
 .grp input{width:22px;height:22px;margin:2px 0 0;grid-row:span 3;accent-color:var(--em)}
 .grp b{font-size:18px}
@@ -154,16 +176,16 @@ tr.route td{background:var(--card);font-weight:600;text-align:left}
 </style>
 <section class="wrap panel">
  <div class="tabs" role="tablist">
+  <button class="ghost" id="closeRep" hidden>← К поставщикам</button>
   <button role="tab" data-t="order">Заказ поставщику</button>
   <button role="tab" data-t="dist">Распределение заказа</button>
   <button role="tab" data-t="fact">Приход по факту</button>
   <button role="tab" data-t="tr">Перемещения</button>
   <button role="tab" data-t="cov">Запас по магазинам</button>
-  <button role="tab" data-t="mul">Кратности</button>
-  <button role="tab" data-t="learn">Обучение</button>
+  <button role="tab" data-t="learn">Поставщики</button>
   <button role="tab" data-t="match">Сопоставление</button>
+  <button role="tab" data-t="mul">Кратности</button>
   <span class="sp"></span>
-  <button class="ghost" id="closeRep" hidden>Закрыть отчёт</button>
   <button id="xl">Скачать Excel</button>
  </div>
  <div id="view"></div>
@@ -531,7 +553,7 @@ const views={
     const all=$('view').dataset.all==='1',L=res.order.filter(x=>all||x.o),ndN=res.order.filter(x=>x.nd).length;
     const hasRC=res.order.some(x=>x.rc>0),hasPh=L.some(x=>PK(x.k)&&PK(x.k).url);
     return `<h2>Заказ поставщику</h2>${res.T>45?`<p class="sub err">Норма запаса ${res.T} дн. — это срок поставки ${res.p.lead} + заказ раз в ${res.p.cycle} + страховой ${res.p.safe}. Для поставщика с поставкой раз в несколько дней это много: проверьте настройки выше.</p>`:''}<p class="sub">Норма запаса — ${res.T} дн. продаж на магазин (поставка ${res.p.lead} + цикл ${res.p.cycle} + страховой ${res.p.safe}).${hasRC?' Остаток на РЦ сначала закрывает нехватку, заказывается только то, чего не хватает и на РЦ.':''} Кратность можно вписать прямо в таблице: заказ пересчитается сразу, а значение сохранится в память. Пустое поле — кратность по умолчанию (${res.p.mult}). ${res.p.tr?'Сначала учтены перемещения между магазинами.':''}</p>
-    <div class="scroll"><table class="stack"><thead><tr>${hasPh?'<th>Фото</th>':''}<th>Товар</th><th>Продажи/день</th><th>В магазинах</th>${hasRC?'<th>На РЦ</th>':''}<th>Дней запаса${hasRC?' с РЦ':''}</th><th>Не хватает в магазинах</th><th>${res.p.tr?'После перемещений':'Без перемещений'}</th>${hasRC?'<th>Покроет РЦ</th>':''}<th>Кратность</th><th>Заказ, шт</th></tr></thead><tbody>
+    <div class="scroll"><table class="stack"><thead><tr>${hasPh?'<th class="pc">Фото</th>':''}<th>Товар</th><th>Продажи/день</th><th>В магазинах</th>${hasRC?'<th>На РЦ</th>':''}<th>Дней запаса${hasRC?' с РЦ':''}</th><th>Не хватает в магазинах</th><th>${res.p.tr?'После перемещений':'Без перемещений'}</th>${hasRC?'<th>Покроет РЦ</th>':''}<th>Кратность</th><th>Заказ, шт</th></tr></thead><tbody>
     ${L.map(x=>`<tr>${hasPh?`<td class="pc">${imgCell(x.k)}</td>`:''}<td>${esc(x.it)}${x.nd?' <span class="z">· нет в отчётах 1С</span>':''}</td><td>${x.netD.toFixed(1)}</td><td>${fmt(x.net)}</td>${hasRC?`<td>${x.rc?fmt(x.rc):'·'}</td>`:''}<td>${isFinite(x.days)?fmt(x.days):'—'}</td><td>${fmt(x.need0)}</td><td>${fmt(x.rem)}</td>${hasRC?`<td class="${x.fromRC?'':'z'}">${x.fromRC?fmt(x.fromRC):'·'}</td>`:''}<td>${multInput(x.k,'o',(PK(x.k)&&PK(x.k).mult)||res.p.mult)}</td><td class="${x.o?'go':'z'}" data-oq="${esc(x.k)}">${fmt(x.o)}</td></tr>`).join('')||'<tr><td colspan="11">Заказывать нечего — запаса хватает.</td></tr>'}
     </tbody></table></div><button class="ghost more" id="tgAll">${all?'Только к заказу':'Показать все '+res.order.length+' позиций'}</button>${ndN?`<p class="sub" style="margin-top:12px">${ndN} товаров из справочника поставщика нет в отчётах 1С — ни продаж, ни остатков. Они видны в «Показать все» с пометкой «нет в отчётах 1С». Если товар в 1С называется иначе, свяжите его во вкладке «Сопоставление» — тогда программа посчитает по нему заказ.</p>`:''}`;
   },
@@ -548,7 +570,7 @@ const views={
     const F=res.fact,sh=res.shops.filter(s=>F.rows.some(x=>x.give[s])),unk=F.rows.filter(x=>!x.known),fPh=F.rows.some(x=>PK(x.k)&&PK(x.k).url);
     return `<h2>Приход по факту${F.sup?' · '+esc(F.sup):''}</h2><p class="sub">${esc((F.doc||'Приходная накладная').replace(/\.$/,''))}. Каждая упаковка уходит в магазин, где после прихода запаса будет меньше всего дней. ${DB.lastOrder?'Колонка «Заказано» — из последнего скачанного заказа ('+ru(DB.lastOrder.date)+').':''}</p>
     ${unk.length?`<p class="sub err">Нет истории продаж: ${esc(unk.map(x=>x.it).join('; '))}. Эти товары разложены поровну. Загрузите отчёт продаж, где они есть, — и распределение станет точным.</p>`:''}
-    <div class="scroll"><table><thead><tr>${fPh?'<th>Фото</th>':''}<th>Товар</th>${DB.lastOrder?'<th>Заказано</th>':''}<th>Пришло</th><th>Кратн.</th>${sh.map(s=>`<th>${esc(short(s))}</th>`).join('')}</tr></thead><tbody>
+    <div class="scroll"><table><thead><tr>${fPh?'<th class="pc">Фото</th>':''}<th>Товар</th>${DB.lastOrder?'<th>Заказано</th>':''}<th>Пришло</th><th>Кратн.</th>${sh.map(s=>`<th>${esc(short(s))}</th>`).join('')}</tr></thead><tbody>
     ${F.rows.map(x=>`<tr>${fPh?`<td class="pc">${imgCell(x.k)}</td>`:''}<td>${esc(x.it)}</td>${DB.lastOrder?`<td class="${x.ord!=null&&x.ord!==x.q?'bad':''}">${x.ord==null?'·':fmt(x.ord)}</td>`:''}<td class="go">${fmt(x.q)}</td><td>${x.md}</td>${sh.map(s=>`<td class="${x.give[s]?'':'z'}">${x.give[s]?fmt(x.give[s]):'·'}</td>`).join('')}</tr>`).join('')}
     </tbody></table></div><button class="ghost more" id="fClear">Убрать накладную</button>`;
   },
@@ -602,10 +624,10 @@ const views={
     DB.log.forEach(e=>{const g=e.grp;if(G[g]&&e.acc!=null)G[g].acc=e.acc});
     const names=Object.keys(G).sort();
     const chk=GEN&&GEN.groups?GEN.groups:names;
-    return `<h2>${demo()?'Пример: так выглядит обучение':'Программа обучается'}</h2><p class="sub">Загруженные отчёты только пополняют память и учат прогноз. Заказ, распределение и перемещения программа считает лишь по команде: отметьте поставщиков и нажмите «Сформировать отчёт». Накладная по факту прихода распределяется сразу после загрузки.</p>
-    ${names.length?`<div class="grp">${names.map(g=>{const x=G[g];return `<label><input type="checkbox" class="gch" value="${esc(g)}" ${chk.includes(g)?'checked':''}><b>${esc(g)}</b><span>${x.items.size} товаров в 1С${x.cat?' · '+x.cat+' в справочнике':''} · ${x.per?`продажи ${ru(x.from)}–${ru(x.to)} (${x.per} ${x.per===1?'период':x.per<5?'периода':'периодов'})`:'продаж нет'}</span><span>${x.stock?'остатки на '+ru(x.stock):'остатков нет'}${x.ph?' · с фото '+x.ph+' из '+x.items.size:''} · ${x.acc!=null?'точность прогноза '+Math.round(x.acc*100)+'%':'точность появится со 2-го периода'}</span></label>`}).join('')}</div>
-    <div class="gen"><button id="genBtn">Сформировать отчёт</button><span class="sub" style="margin:0">заказ поставщику, распределение по магазинам, перемещения и запас</span></div>`:'<div class="empty">Пока нет данных. Загрузите отчёты остатков и продаж — программа начнёт учиться.</div>'}
-    ${views.mem()}`;
+    return `<h2>${demo()?'Пример':'Поставщики'}</h2><p class="sub">Загрузка файлов только учит программу. Заказ считается, когда вы нажмёте кнопку у поставщика. Накладная распределяется сразу после загрузки.</p>
+    ${names.length?`<div class="grp">${names.map(g=>{const x=G[g];return `<label class="card"><b>${esc(g)}</b><span>${x.items.size} товаров в 1С${x.cat?' · '+x.cat+' в справочнике':''} · ${x.per?`продажи ${ru(x.from)}–${ru(x.to)} (${x.per} ${x.per===1?'период':x.per<5?'периода':'периодов'})`:'продаж нет'}</span><span>${x.stock?'остатки на '+ru(x.stock):'остатков нет'}${x.ph?' · с фото '+x.ph+' из '+x.items.size:''} · ${x.acc!=null?'точность прогноза '+Math.round(x.acc*100)+'%':'точность появится со 2-го периода'}</span><button class="gb" data-gen="${esc(g)}">Сформировать заказ</button></label>`}).join('')}</div>
+    ${names.length>1?`<div class="gen"><button class="ghost" data-gen="*">Заказ по всем поставщикам</button></div>`:''}`:'<div class="empty">Пока нет данных. Загрузите отчёты остатков и продаж — программа начнёт учиться.</div>'}
+    <details class="memd"><summary>История и обучение</summary>${views.mem()}</details>`;
   },
   mem(){
     const P0=DB.periods.slice().sort((a,b)=>a.from<b.from?1:-1);
@@ -624,12 +646,12 @@ const views={
 
 function show(){
   const mode=GEN?(GEN.factOnly?'fact':'rep'):'learn';
-  const allow=mode==='learn'?['learn','match','mul']:mode==='fact'?['fact','learn','mul']:['order','dist','tr','cov',...(res.fact?['fact']:[]),'mul','learn'];
+  const allow=mode==='learn'?['learn','match','mul']:mode==='fact'?['fact']:['order','dist','tr','cov',...(res.fact?['fact']:[])];
   if(!allow.includes(tab))tab=allow[0];
   document.querySelectorAll('[role=tab]').forEach(b=>b.hidden=!allow.includes(b.dataset.t));
   $('xl').hidden=mode==='learn';$('closeRep').hidden=mode==='learn';
   $('kpiSec').hidden=mode==='learn';$('parSec').hidden=mode==='learn';
-  if(mode!=='learn'){const t=new Date(GEN.at);$('repHead').innerHTML=`<b>${mode==='fact'?'Распределение прихода':'Отчёт'}</b><span>${mode==='fact'?esc((res.fact&&res.fact.sup)||''):'Поставщики: '+esc(GEN.groups.join(', '))} · сформирован ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}</span>`}
+  if(mode!=='learn'){const t=new Date(GEN.at);$('repHead').innerHTML=`<b>${mode==='fact'?'Распределение прихода':'Заказ'}</b><span>${mode==='fact'?esc((res.fact&&res.fact.sup)||''):'Поставщики: '+esc(GEN.groups.join(', '))} · сформирован ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}</span>`}
   document.querySelectorAll('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
   $('view').innerHTML=views[tab]();
   const on=(id,f)=>{const e=$(id);if(e)e.onclick=f};
@@ -644,7 +666,7 @@ function show(){
     dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}
     say(`✓ Сохранено сопоставлений: ${n}`,'ok');run();
   });
-  on('genBtn',()=>{const g=[...document.querySelectorAll('.gch:checked')].map(x=>x.value);if(!g.length){say('Отметьте хотя бы одного поставщика','err');return}GEN={groups:g,at:Date.now()};tab='order';run();say('');});
+  document.querySelectorAll('[data-gen]').forEach(b=>b.onclick=()=>{const v=b.dataset.gen;const g=v==='*'?[...document.querySelectorAll('[data-gen]')].map(x=>x.dataset.gen).filter(x=>x!=='*'):[v];GEN={groups:g,at:Date.now()};tab='order';run();say('');scrollTo({top:0})});
   on('tgAll',()=>{$('view').dataset.all=$('view').dataset.all==='1'?'0':'1';show()});
   on('mOnly',()=>{$('view').dataset.only=$('view').dataset.only==='1'?'0':'1';show()});
   on('mSave',()=>{const wb=XLSX.utils.book_new();const a=[['Товар','Кратность заказа','Кратность распределения'],...res.order.map(x=>{const m=DB.mult[x.k]||{};return[x.it,m.o||'',m.d||'']})];const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=[{wch:44},{wch:18},{wch:22}];XLSX.utils.book_append_sheet(wb,ws,'Кратности');saveFile('Справочник кратностей.xlsx',XLSX.write(wb,{bookType:'xlsx',type:'array'}))});
@@ -656,7 +678,13 @@ function show(){
   const fb=$('fBase');if(fb)fb.onchange=e=>e.target.files[0]&&loadBase(e.target.files[0]);
   document.querySelectorAll('.mi').forEach(i=>i.onchange=()=>{const k=i.dataset.k,v=Math.max(0,Math.round(+i.value||0));const m=DB.mult[k]=DB.mult[k]||{};if(v)m[i.dataset.f]=v;else delete m[i.dataset.f];if(!m.o&&!m.d)delete DB.mult[k];dbPut();res=calc();kpi();document.querySelectorAll('[data-oq]').forEach(c=>{const x=res.order.find(o=>o.k===c.dataset.oq);if(x){c.textContent=fmt(x.o);c.className=x.o?'go':'z'}})});
 }
-function say(t,c){$('msg').innerHTML=t?`<span class="${c||''}">${esc(t)}</span>`:''}
+function say(t,c){
+  if(!t){$('msg').innerHTML='';return}
+  const P=String(t).split(' · ');
+  if(P.length<=2&&t.length<180){$('msg').innerHTML=`<span class="${c||''}">${esc(t)}</span>`;return}
+  const ok=P.filter(x=>x.startsWith('✓')).length,bad=P.filter(x=>x.startsWith('✗')).length;
+  $('msg').innerHTML=`<details><summary class="${bad&&!ok?'err':'ok'}">${ok?'✓ Готово: '+ok:''}${bad?(ok?', ':'')+'✗ ошибок: '+bad:''} — подробнее</summary><div>${P.map(x=>`<div class="${x.startsWith('✗')?'err':''}">${esc(x)}</div>`).join('')}</div></details>`;
+}
 function run(){try{res=calc();if(GEN)kpi();show();memText()}catch(e){say(e.message,'err');console.error(e)}}
 
 /* ---------- загрузка файлов ---------- */
@@ -787,6 +815,9 @@ $('pf').addEventListener('input',()=>{try{const sv={};PIDS.forEach(i=>{const e=$
 $('pf').addEventListener('input',run);
 $('closeRep').onclick=()=>{GEN=null;up.fact=null;$('nFact').textContent='Приходная накладная из 1С';tab='learn';run()};
 $('pf').addEventListener('submit',e=>e.preventDefault());
+{const z=$('dAll'),i=$('fAll');i.onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)takeMany(f)};
+ z.addEventListener('dragover',e=>{e.preventDefault();z.classList.add('on')});z.addEventListener('dragleave',()=>z.classList.remove('on'));
+ z.addEventListener('drop',e=>{e.preventDefault();z.classList.remove('on');const f=[...e.dataTransfer.files];if(f.length)takeMany(f)});}
 
 /* ---------- файлы: база и Excel ---------- */
 let dl=null;
