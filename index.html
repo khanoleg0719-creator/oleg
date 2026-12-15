@@ -513,7 +513,7 @@ function alloc(total,st,d,shops,m){
   return g;
 }
 function calc(){
-  const p=P(),T=p.lead+p.cycle+p.safe,V=view();
+  const p=P();if(GEN&&GEN.trOnly)p.tr=true;const T=p.lead+p.cycle+p.safe,V=view();
   const R=rates(V.periods,p.hl,DB.corr);
   const stStores=V.stock?V.stock.stores:[],stData=V.stock?V.stock.data:{};
   const rcs=stStores.filter(isRC),shops=stStores.filter(s=>!isRC(s));
@@ -597,6 +597,8 @@ function kpi(){
   const st=r.order.reduce((a,x)=>a+x.net,0),dd=r.order.reduce((a,x)=>a+x.netD,0);
   const zero=Object.values(r.cov).reduce((a,c)=>a+c.zero,0),dead=Object.values(r.cov).reduce((a,c)=>a+c.dead,0);
   const f=r.facts.reduce((a,F)=>a+F.rows.reduce((b,x)=>b+x.q,0),0),fn=r.facts.reduce((a,F)=>a+F.rows.length,0);
+  if(GEN&&GEN.trOnly){const it=new Set(r.trs.map(t=>t.it)).size,from=new Set(r.trs.map(t=>t.from)).size;
+    $('kpi').innerHTML=[['hl',fmt(tq)+' шт',`перемещения · ${routes} маршрутов`],['',String(it),`товаров перемещается · из ${from} магазинов`],['',dd?fmt(st/dd)+' дн.':'—',`запас сети: ${fmt(st)} шт при ${fmt(dd)} шт/день`],['',String(zero),`товар продаётся, а в магазине ноль · ${fmt(dead)} шт лежат без продаж`]].map(([c,b,s])=>`<div class="${c}"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');return}
   $('kpi').innerHTML=[
     ['hl',fmt(o)+' шт',`заказ поставщику · ${oi} позиций`],
     r.facts.length?['',fmt(f)+' шт',`приход по факту · ${r.facts.length>1?r.facts.length+' накладных, ':''}${fn} позиций распределено`]:['',fmt(tq)+' шт',`перемещения · ${routes} маршрутов`],
@@ -731,7 +733,7 @@ const views={
       </tbody></table></div></section>`}).join('')}`;
   },
   tr(){
-    if(!res.trs.length)return `<h2>Перемещения</h2><p class="sub">${res.p.tr?'Перемещать нечего.':'Перемещения выключены в параметрах.'}</p>`;
+    if(!res.trs.length)return `<h2>Перемещения</h2><p class="sub">${res.p.tr?'Перемещать нечего: там, где не хватает, нет излишков в других магазинах. Порог излишка — «Максимум дней» и «Минимум перемещения» в настройках расчёта.':'Перемещения выключены в параметрах.'}</p>`;
     const g={};res.trs.forEach(t=>{(g[t.from+'\u0000'+t.to]=g[t.from+'\u0000'+t.to]||[]).push(t)});
     const R=Object.entries(g).sort((a,b)=>b[1].reduce((s,t)=>s+t.q,0)-a[1].reduce((s,t)=>s+t.q,0));
     return `<h2>Перемещения между магазинами</h2><p class="sub">Сгруппировано по маршрутам: один маршрут — одна поездка. Берём излишек там, где запас больше ${res.p.max} дн., и везём туда, где не хватает до нормы. Минимум ${res.p.minTr} шт.</p>
@@ -784,8 +786,8 @@ const views={
     const schForm=g=>{const s=supOf(g)||{};return `<div class="sch" data-schf="${esc(g)}" hidden><div class="wd">${WDN.map((n,i)=>`<label><input type="checkbox" value="${i+1}" ${(s.days||[]).includes(i+1)?'checked':''}>${n}</label>`).join('')}</div><label>Привозят через, дней<input type="number" min="0" data-f="lead" value="${s.lead??''}" placeholder="${res.p.lead}"></label><label>Заказ на, дней продаж<input type="number" min="1" data-f="period" value="${s.period??''}" placeholder="${s.days&&s.days.length?'до след. заказа':res.p.cycle}"><span class="z">Пусто — до следующего дня заказа по графику</span></label><label>Страховой запас, дней<input type="number" min="0" data-f="safe" value="${s.safe??''}" placeholder="${res.p.safe}"></label><button data-schsave="${esc(g)}">Сохранить график</button></div>`};
     return `<h2>${demo()?'Пример':'Поставщики'}</h2><p class="sub">Загрузка файлов только учит программу. Заказ считается, когда вы нажмёте кнопку у поставщика. Накладная распределяется сразу после загрузки. Задайте у поставщика график — дни заказа и срок поставки, — и программа будет напоминать, кому сегодня заказывать, и считать запас до следующего заказа по графику.</p>
     ${tg.length?`<div class="today"><b>Сегодня заказ: ${tg.map(esc).join(', ')}</b><button data-gen="${esc(tg.join('|'))}" data-multi="1">Сформировать заказ по сегодняшним</button></div>`:''}
-    ${names.length?`<div class="grp">${names.map(g=>{const x=G[g];return `<div class="card"><b>${esc(g)}</b><span>${x.items.size} товаров в 1С${x.cat?' · '+x.cat+' в справочнике':''} · ${x.per?`продажи ${ru(x.from)}–${ru(x.to)} (${x.per} ${x.per===1?'период':x.per<5?'периода':'периодов'})`:'продаж нет'}</span><span>${x.stock?'остатки на '+ru(x.stock):'остатков нет'}${x.ph?' · с фото '+x.ph+' из '+x.items.size:''} · ${x.acc!=null?'точность прогноза '+Math.round(x.acc*100)+'%':'точность появится со 2-го периода'}</span><span class="${supOf(g)&&supOf(g).days&&supOf(g).days.length?'ok':'z'}">${esc(schedText(g))}${(()=>{const s=supOf(g);if(!s||!s.days||!s.days.length)return '';const n=s.days.includes(wdOf(new Date()))?new Date():nextDay(s.days,today0());return ' · '+(s.days.includes(wdOf(new Date()))?'заказ сегодня':'следующий заказ '+WDN[wdOf(n)-1]+' '+ru(iso(n)))})()}</span><span class="cb"><button class="gb" data-gen="${esc(g)}">Сформировать заказ</button>${ro?'':`<button class="ghost" data-sch="${esc(g)}">График</button>`}</span>${ro?'':schForm(g)}</div>`}).join('')}</div>
-    ${names.length>1?`<div class="gen"><button class="ghost" data-gen="*">Заказ по всем поставщикам</button></div>`:''}`:'<div class="empty">Пока нет данных. Загрузите отчёты остатков и продаж — программа начнёт учиться.</div>'}
+    ${names.length?`<div class="grp">${names.map(g=>{const x=G[g];return `<div class="card"><b>${esc(g)}</b><span>${x.items.size} товаров в 1С${x.cat?' · '+x.cat+' в справочнике':''} · ${x.per?`продажи ${ru(x.from)}–${ru(x.to)} (${x.per} ${x.per===1?'период':x.per<5?'периода':'периодов'})`:'продаж нет'}</span><span>${x.stock?'остатки на '+ru(x.stock):'остатков нет'}${x.ph?' · с фото '+x.ph+' из '+x.items.size:''} · ${x.acc!=null?'точность прогноза '+Math.round(x.acc*100)+'%':'точность появится со 2-го периода'}</span><span class="${supOf(g)&&supOf(g).days&&supOf(g).days.length?'ok':'z'}">${esc(schedText(g))}${(()=>{const s=supOf(g);if(!s||!s.days||!s.days.length)return '';const n=s.days.includes(wdOf(new Date()))?new Date():nextDay(s.days,today0());return ' · '+(s.days.includes(wdOf(new Date()))?'заказ сегодня':'следующий заказ '+WDN[wdOf(n)-1]+' '+ru(iso(n)))})()}</span><span class="cb"><button class="gb" data-gen="${esc(g)}">Сформировать заказ</button><button class="ghost" data-trg="${esc(g)}">Сформировать перемещение</button>${ro?'':`<button class="ghost" data-sch="${esc(g)}">График</button>`}</span>${ro?'':schForm(g)}</div>`}).join('')}</div>
+    ${names.length?`<div class="gen">${names.length>1?'<button class="ghost" data-gen="*">Заказ по всем поставщикам</button>':''}<button class="ghost" data-trg="*">Перемещения по всем поставщикам</button></div>`:''}`:'<div class="empty">Пока нет данных. Загрузите отчёты остатков и продаж — программа начнёт учиться.</div>'}
     <details class="memd"><summary>История и обучение</summary>${views.mem()}</details>`;
   },
   mem(){
@@ -803,16 +805,18 @@ const views={
   }
 };
 
+const on0=(id,f)=>{const e=document.getElementById(id);if(e)e.onclick=f};
 function show(){
-  const mode=GEN?(GEN.factOnly?'fact':'rep'):'learn';
-  const allow=mode==='learn'?['sum','learn','sup','dead','match','mul']:mode==='fact'?['fact']:['order','dist','tr','cov',...(res.facts.length?['fact']:[])];
+  const mode=GEN?(GEN.factOnly?'fact':GEN.trOnly?'trm':'rep'):'learn';
+  const allow=mode==='learn'?['sum','learn','sup','dead','match','mul']:mode==='fact'?['fact']:mode==='trm'?['tr','cov']:['order','dist','tr','cov',...(res.facts.length?['fact']:[])];
   if(!allow.includes(tab))tab=allow[0];
   document.querySelectorAll('[role=tab]').forEach(b=>b.hidden=!allow.includes(b.dataset.t));
   $('xl').hidden=mode==='learn';$('closeRep').hidden=mode==='learn';
   $('kpiSec').hidden=mode==='learn';$('parSec').hidden=mode==='learn';
-  if(mode!=='learn'){const t=new Date(GEN.at);$('repHead').innerHTML=`<b>${mode==='fact'?'Распределение прихода':'Заказ'}</b><span>${mode==='fact'?esc([...new Set(res.facts.map(F=>F.sup).filter(Boolean))].join(', ')):'Поставщики: '+esc(GEN.groups.join(', '))} · сформирован ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}</span>`}
+  if(mode!=='learn'){const t=new Date(GEN.at);$('repHead').innerHTML=`<b>${mode==='fact'?'Распределение прихода':mode==='trm'?'Перемещения между магазинами':'Заказ'}</b><span>${mode==='fact'?esc([...new Set(res.facts.map(F=>F.sup).filter(Boolean))].join(', ')):'Поставщики: '+esc(GEN.groups.join(', '))} · сформирован ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}</span>`}
   document.querySelectorAll('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
-  $('view').innerHTML=views[tab]();
+  $('view').innerHTML=(mode==='learn'&&up.facts.length?`<div class="today"><b>Не убрано в базу накладных: ${up.facts.length}</b><span>${esc(up.facts.map(f=>f.name).join(', '))}</span><button id="showFacts">Открыть распределение прихода</button></div>`:'')+views[tab]();
+  on0('showFacts',()=>{GEN={factOnly:true,at:Date.now()};tab='fact';run();scrollTo({top:0})});
   const on=(id,f)=>{const e=$(id);if(e)e.onclick=f};
   on('mtAll',()=>{$('view').dataset.mo=$('view').dataset.mo==='all'?'':'all';show()});
   const pv=(k,v)=>{const c=document.querySelector(`[data-pv="${CSS.escape(k)}"]`);if(c)c.innerHTML=v&&PROD[v]&&PROD[v].url?`<img class="ph" src="${esc(PROD[v].url)}" alt="">`:''};
@@ -835,6 +839,7 @@ function show(){
   });
   on('deadXl',()=>{const L=deadStock();const a=[['Магазин','Товар','Остаток','Без продаж, дн.','Другие магазины продали','Сумма','Куда перебросить'],...L.map(x=>[short(x.s),x.it,x.st,x.win,x.net,x.val?Math.round(x.val):'',x.to.map(([t,q])=>short(t)+' — '+q).join('; ')])];const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=[{wch:16},{wch:44},{wch:9},{wch:10},{wch:12},{wch:12},{wch:40}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Залежавшийся товар');saveFile(`Залежавшийся товар ${stamp()}.xlsx`,XLSX.write(wb,{bookType:'xlsx',type:'array'}))});
   if($('tgBox')&&DRV.on)tgLoad();
+  document.querySelectorAll('[data-trg]').forEach(b=>b.onclick=()=>{const v=b.dataset.trg;const g=v==='*'?[...document.querySelectorAll('.card [data-gen]')].map(x=>x.dataset.gen):[v];GEN={groups:g,trOnly:true,at:Date.now()};tab='tr';run();say('');scrollTo({top:0})});
   on('tgAll',()=>{$('view').dataset.all=$('view').dataset.all==='1'?'0':'1';show()});
   on('mOnly',()=>{$('view').dataset.only=$('view').dataset.only==='1'?'0':'1';show()});
   on('mSave',()=>{const wb=XLSX.utils.book_new();const a=[['Товар','Кратность заказа','Кратность распределения'],...res.order.map(x=>{const m=DB.mult[x.k]||{};return[x.it,m.o||'',m.d||'']})];const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=[{wch:44},{wch:18},{wch:22}];XLSX.utils.book_append_sheet(wb,ws,'Кратности');saveFile('Справочник кратностей.xlsx',XLSX.write(wb,{bookType:'xlsx',type:'array'}))});
@@ -954,7 +959,7 @@ async function takeMany(files){
   const res1=ingest(items);
   if(items.length)dbPut();
   if(res1.pend)askDates(res1.pend);
-  if(res1.toFact){tab='fact';if(!GEN||GEN.factOnly)GEN={factOnly:true,at:Date.now()}}
+  if(res1.toFact){tab='fact';if(!GEN||GEN.factOnly||GEN.trOnly)GEN={factOnly:true,at:Date.now()}}
   report(res1.out,[...bad,...res1.bad]);run();
 }
 const take=(kind,file)=>takeMany([file]);
@@ -982,7 +987,7 @@ const PIDS=['pLead','pCycle','pSafe','pMax','pMinTr','pMult','pHL','pRound','pTr
 try{const sv=JSON.parse(localStorage.getItem('zk-params')||'{}');PIDS.forEach(i=>{if(sv[i]!=null){const e=$(i);if(e.type==='checkbox')e.checked=sv[i];else e.value=sv[i]}})}catch(e){}
 $('pf').addEventListener('input',()=>{try{const sv={};PIDS.forEach(i=>{const e=$(i);sv[i]=e.type==='checkbox'?e.checked:e.value});localStorage.setItem('zk-params',JSON.stringify(sv))}catch(e){}});
 $('pf').addEventListener('input',run);
-$('closeRep').onclick=()=>{GEN=null;closeFacts();$('nFact').textContent='Приходная накладная из 1С';tab='learn';run()};
+$('closeRep').onclick=()=>{GEN=null;$('nFact').textContent='Приходная накладная из 1С';tab='learn';run()};
 $('pf').addEventListener('submit',e=>e.preventDefault());
 {const z=$('dAll'),i=$('fAll');i.onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)takeMany(f)};
  z.addEventListener('dragover',e=>{e.preventDefault();z.classList.add('on')});z.addEventListener('dragleave',()=>z.classList.remove('on'));
@@ -1012,6 +1017,15 @@ function sheetsData(){
   const used=new Set();const shName=(F,i)=>{const m=String(F.doc||'').match(/№\s*([\w-]+)/);let n=('Приход '+(m?m[1]:i+1)).replace(/[\\/?*\[\]:]/g,' ').slice(0,31);while(used.has(n))n=n.slice(0,28)+' '+(i+1);used.add(n);return n};
   const factSheets=()=>r.facts.map((F,i)=>({name:shName(F,i),head:['Товар','Заказано','Пришло','Кратность',...r.shops.map(short)],rows:F.rows.map(x=>[x.it,x.ord==null?'':x.ord,x.q,x.md,...r.shops.map(s=>x.give[s]||'')]),keys:F.rows.map(x=>x.k)}));
   if(GEN&&GEN.factOnly){S.push(...factSheets());return S}
+  if(GEN&&GEN.trOnly){
+    const T=r.trs.slice().sort((a,b)=>(a.from+a.to).localeCompare(b.from+b.to,'ru')||a.it.localeCompare(b.it,'ru'));
+    S.push({name:'Все перемещения',head:['Откуда','Куда','Товар','Шт'],rows:T.map(t=>[short(t.from),short(t.to),t.it,t.q])});
+    const R={};T.forEach(t=>(R[t.from+'\u0000'+t.to]=R[t.from+'\u0000'+t.to]||[]).push(t));const used=new Set();
+    for(const k in R){const [f,t]=k.split('\u0000');let n=(short(f)+' → '+short(t)).replace(/[\\/?*\[\]:]/g,' ').slice(0,31);let i=2;while(used.has(n))n=n.slice(0,28)+' '+(i++);used.add(n);
+      S.push({name:n,head:['Товар','Шт'],rows:R[k].map(x=>[x.it,x.q]).concat([['Итого',R[k].reduce((a,x)=>a+x.q,0)]])})}
+    S.push({name:'Запас по магазинам',head:['Магазин','Продажи/день','Остаток','Дней запаса','Нулей при продажах','Без продаж, шт','Поправка'],rows:r.shops.map(s=>{const c=r.cov[s];return[short(s),+c.d.toFixed(1),c.st,c.d?Math.round(c.st/c.d):'',c.zero,c.dead,DB.corr[s]||1]})});
+    return S;
+  }
   const O=r.order.filter(x=>x.o);
   S.push({name:'Заказ',head:['Товар','Продажи/день','В магазинах','На РЦ','Дней запаса с РЦ','Не хватает в магазинах','После перемещений','Покроет РЦ','Кратность','Заказ, шт'],rows:O.map(x=>[x.it,+x.netD.toFixed(2),x.net,x.rc,isFinite(x.days)?Math.round(x.days):'',x.need0,x.rem,x.fromRC,x.mo,x.o]),keys:O.map(x=>x.k)});
   S.push({name:'Распределение заказа',head:['Товар',...r.shops.map(short),'Всего'],rows:r.dist.map(x=>[x.it,...r.shops.map(s=>x.give[s]||''),Object.values(x.give).reduce((a,b)=>a+b,0)])});
@@ -1044,8 +1058,8 @@ async function bookPhotos(){
 $('xl').onclick=async()=>{
   const anyPh=sheetsData().some(t=>t.keys&&t.keys.some(k=>PK(k)&&PK(k).url));let buf;
   try{if(anyPh){say('Собираю Excel с фото…');buf=await bookPhotos();say('')}else buf=book()}catch(e){say(e.message+' — сохраняю без фото','err');buf=book()}
-  const ok=await saveFile(`Заказ и распределение ${stamp()}.xlsx`,buf);
-  if(ok&&!demo()&&GEN&&!GEN.factOnly){const items={};res.order.forEach(x=>{if(x.o)items[x.k]=x.o});DB.lastOrder={date:iso(new Date()),items};dbPut();saveOrders()}
+  const ok=await saveFile(`${GEN&&GEN.trOnly?'Перемещения':GEN&&GEN.factOnly?'Распределение прихода':'Заказ и распределение'} ${stamp()}.xlsx`,buf);
+  if(ok&&!demo()&&GEN&&!GEN.factOnly&&!GEN.trOnly){const items={};res.order.forEach(x=>{if(x.o)items[x.k]=x.o});DB.lastOrder={date:iso(new Date()),items};dbPut();saveOrders()}
 };
 
 async function saveOrders(){
@@ -1277,7 +1291,7 @@ async function driveTake(items,bad){
   }
   driveBar();
   if(pend)askDates(pend);
-  if(toFact){tab='fact';if(!GEN||GEN.factOnly)GEN={factOnly:true,at:Date.now()}}
+  if(toFact){tab='fact';if(!GEN||GEN.factOnly||GEN.trOnly)GEN={factOnly:true,at:Date.now()}}
   report(out,bad);run();
   const stk=items.filter(g=>g.k.startsWith('stock')).map(g=>g.name);if(stk.length&&touched)tgStockAlert(stk);
 }
