@@ -296,7 +296,7 @@ let CANDS=null;const cands=()=>CANDS||(CANDS=Object.keys(PROD).map(k=>({k,n:PROD
 const imgCell=k=>{const p=PK(k);return p&&p.url?`<img class="ph" src="${esc(p.url)}" alt="" loading="lazy">`:''};
 
 /* ---------- память ---------- */
-const EMPTY=()=>({v:1,aliases:{},periods:[],stock:null,snaps:[],mult:{},corr:{},log:[],lastOrder:null,sup:{},orders:[],facts:[],changed:0,saved:0});
+const EMPTY=()=>({learnedUpto:null,v:1,aliases:{},periods:[],stock:null,snaps:[],mult:{},corr:{},log:[],lastOrder:null,sup:{},orders:[],facts:[],changed:0,saved:0});
 let DB=EMPTY();
 const idb=()=>new Promise((ok,no)=>{try{const r=indexedDB.open('zakup-themart',2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('kv'))d.createObjectStore('kv');if(!d.objectStoreNames.contains('files'))d.createObjectStore('files')};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}catch(e){no(e)}});
 async function dbLoad(){try{const d=await idb();return await new Promise(ok=>{const q=d.transaction('kv').objectStore('kv').get('db');q.onsuccess=()=>ok(q.result||null);q.onerror=()=>ok(null)})}catch(e){try{return JSON.parse(localStorage.getItem('zk-db')||'null')}catch(_){return null}}}
@@ -534,6 +534,7 @@ function snapAt(P0){
   return K.size&&hit/K.size>=0.3?best.sn:null;
 }
 function learn(P0){
+  if(DB.learnedUpto&&P0.to<=DB.learnedUpto)return null;
   // перед добавлением периода сравниваем прогноз с фактом и поправляем магазины
   const prev=DB.periods.filter(p=>p.to<P0.from&&sameSrc(p,P0));if(!prev.length)return null;
   const f=rates(prev,P().hl,DB.corr),d=daysOf(P0),S={},SS=snapsIn(P0),sn=SS[0]||null,item={};
@@ -952,6 +953,7 @@ const views={
     const P0=DB.periods.slice().sort((a,b)=>a.from<b.from?1:-1);
     return `<h3>Память программы</h3><p class="sub">${DRV.on?`Всё хранится в общей базе команды: отчёты, накладные, кратности и последний заказ. При каждом открытии программа собирает память из отчётов в базе, поэтому у Анны, Яны и у вас одинаковые данные. Удалить период — значит удалить его отчёт из базы.`:'Здесь всё, что программа знает: периоды продаж, последние остатки, кратности и чему она научилась. Память хранится в этом браузере. Чтобы не потерять её и перенести на другой компьютер, сохраняйте базу в файл после каждой загрузки продаж.'}</p>
     ${DRV.on?'':'<div class="row"><button id="bSave2">Сохранить базу в файл</button><label class="btn"><input type="file" id="fBase" accept=".json">Загрузить базу из файла</label><button class="ghost" id="bWipe">Очистить память</button></div>'}
+    ${DRV.on&&DRV.arch&&DRV.arch.length?`<h3>Архив</h3><p class="sub">В работе по каждому поставщику — последние ${KEEP_SALES} отчёта продаж и ${KEEP_STOCK} отчёт остатков, старые уходят в архив автоматически: программа их не загружает и открывается быстро. Файлы в архиве хранятся; чему программа научилась на них (поправки по магазинам, точность) — сохранено${DRV.learned&&DRV.learned.upto?' по '+ru(DRV.learned.upto):''}. В архиве ${DRV.arch.length} отчётов: ${esc([...new Set(DRV.arch.map(f=>grpOf(f.name)))].join(', '))}.</p><details><summary>Список</summary><div class="scroll"><table class="stack"><thead><tr><th>Отчёт</th><th>В архиве с</th></tr></thead><tbody>${DRV.arch.slice().sort((a,b)=>a.name.localeCompare(b.name,'ru')).map(f=>`<tr><td>${esc(f.name)}</td><td>${f.archived_at?ru(String(f.archived_at).slice(0,10)):'·'}</td></tr>`).join('')}</tbody></table></div></details>`:''}
     <h3>Периоды продаж</h3>
     ${P0.length?`<div class="scroll"><table class="stack"><thead><tr><th>Период</th><th>Дней</th><th>Товаров</th><th>Продано, шт</th><th>Файл</th><th></th></tr></thead><tbody>
     ${P0.map(p=>{let q=0,n=0;for(const it in p.sales){n++;for(const s in p.sales[it])q+=p.sales[it][s]}return `<tr><td>${ru(p.from)}–${ru(p.to)}</td><td>${daysOf(p)}</td><td>${n}</td><td>${fmt(q)}</td><td>${esc(p.file||'')}</td><td><button class="ghost" data-del="${esc(p.from+'|'+p.to)}">Удалить</button></td></tr>`}).join('')}
@@ -1377,7 +1379,7 @@ function driveBar(){
   b.hidden=false;
   if(DRV.busy){b.innerHTML=`<span>${esc(DRV.busy)}</span>`;return}
   if(DRV.err){b.innerHTML=`<span class="err">${esc(DRV.err)}</span> <button id="drvGo">Повторить</button>`;$('drvGo').onclick=()=>driveSync();return}
-  if(DRV.on){const t=new Date(DRV.synced);b.innerHTML=`<span class="ok">База ✓</span> <span>${esc(DRV.user)}${DRV.role==='viewer'?' (просмотр)':''} · ${DRV.files.length} отчётов · обновлено ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}</span> <button class="ghost" id="drvSync">Обновить</button> <button class="ghost" id="drvPw">Сменить пароль</button> <button class="ghost" id="drvOut">Выйти</button>`;$('drvPw').onclick=()=>showNewPass(false);$('drvSync').onclick=()=>driveSync();$('drvOut').onclick=async()=>{await DRV.sb.auth.signOut();location.reload()}}
+  if(DRV.on){const t=new Date(DRV.synced);b.innerHTML=`<span class="ok">База ✓</span> <span>${esc(DRV.user)}${DRV.role==='viewer'?' (просмотр)':''} · ${DRV.files.filter(f=>!f.archived).length} отчётов${DRV.files.some(f=>f.archived)?' + '+DRV.files.filter(f=>f.archived).length+' в архиве':''} · обновлено ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}</span> <button class="ghost" id="drvSync">Обновить</button> <button class="ghost" id="drvPw">Сменить пароль</button> <button class="ghost" id="drvOut">Выйти</button>`;$('drvPw').onclick=()=>showNewPass(false);$('drvSync').onclick=()=>driveSync();$('drvOut').onclick=async()=>{await DRV.sb.auth.signOut();location.reload()}}
 }
 function showLogin(msg){
   $('login').hidden=false;$('lgMsg').textContent=msg||'';$('lgMsg').className=msg?'err':'';
@@ -1456,9 +1458,9 @@ async function driveSync(){
   if(!DRV.on)return;
   DRV.err='';DRV.busy='Загружаю данные из базы…';driveBar();
   try{
-    const {data:list,error}=await DRV.sb.from('zakup_reports').select('id,name,kind,created_at').order('created_at');
+    const {data:all,error}=await DRV.sb.from('zakup_reports').select('id,name,kind,created_at,archived,archived_at').order('created_at');
     if(error)throw error;
-    DRV.files=list;
+    DRV.files=all;DRV.arch=all.filter(f=>f.archived);const list=all.filter(f=>!f.archived);
     const need=[];
     for(const f of list){const c=MEMC[f.id]||await cacheGet(f.id);if(c)MEMC[f.id]=c;else need.push(f.id)}
     for(let i=0;i<need.length;i+=5){
@@ -1471,19 +1473,47 @@ async function driveSync(){
     FACTS=list.filter(f=>f.kind==='fact'&&MEMC[f.id]).map(f=>({id:f.id,name:f.name,created_at:f.created_at,p:MEMC[f.id].p}));priceRebuild();
     if(!up.facts.length){let nm=[];try{nm=JSON.parse(localStorage.getItem(FOPEN)||'[]')}catch(e){}const back=FACTS.filter(f=>nm.includes(f.name));if(back.length){up.facts=back.map(f=>({name:f.name,p:f.p,at:f.created_at}));if(!GEN){GEN={factOnly:true,at:Date.now()};tab='fact'}}}
     {const {data:od,error:e4}=await DRV.sb.from('zakup_orders').select('id,grp,items,created_at,created_by').gte('created_at',new Date(Date.now()-200*DAY).toISOString()).order('created_at');if(!e4)ORDERS=od||[]}
-    const {data:set,error:e3}=await DRV.sb.from('zakup_settings').select('mult,last_order,aliases,suppliers').eq('id',1).maybeSingle();
+    const {data:set,error:e3}=await DRV.sb.from('zakup_settings').select('mult,last_order,aliases,suppliers,learned').eq('id',1).maybeSingle();
     if(e3)throw e3;
-    rebuild(list.filter(f=>f.kind!=='fact'&&MEMC[f.id]).map(f=>({...MEMC[f.id],name:f.name,id:f.id})),{mult:(set&&set.mult)||{},lastOrder:set&&set.last_order,aliases:(set&&set.aliases)||{},sup:(set&&set.suppliers)||{}});
+    rebuild(list.filter(f=>f.kind!=='fact'&&MEMC[f.id]).map(f=>({...MEMC[f.id],name:f.name,id:f.id})),{mult:(set&&set.mult)||{},lastOrder:set&&set.last_order,aliases:(set&&set.aliases)||{},sup:(set&&set.suppliers)||{},learned:set&&set.learned});
+    DRV.learned=set&&set.learned;
     DRV.busy=false;DRV.synced=Date.now();driveBar();run();
+    if(DRV.role!=='viewer'&&!DRV.archiving)archiveOld();
   }catch(e){DRV.busy=false;DRV.err=driveMsg(e);driveBar()}
 }
 function rebuild(items,set){
   const keepFact=up.facts;
   const keepProd=DB.products,keepAl=DB.aliases;DB=EMPTY();DB.mult=set.mult||{};DB.lastOrder=set.lastOrder||null;DB.aliases=set.aliases||keepAl||{};DB.sup=set.sup||{};if(!DRV.on&&keepProd)DB.products=keepProd;
+  if(set.learned){DB.corr={...(set.learned.corr||{})};DB.log=(set.learned.log||[]).slice();DB.learnedUpto=set.learned.upto||null}
   ingest(items,true);
   up.facts=keepFact;
   DB.saved=DB.changed=Date.now();
   idb().then(d=>d.transaction('kv','readwrite').objectStore('kv').put(DB,'db')).catch(()=>{});
+}
+/* ---------- архив: в работе 4 последних отчёта продаж и 1 отчёт остатков на поставщика ---------- */
+const KEEP_SALES=4,KEEP_STOCK=1;
+function archivePlan(){
+  const act=(DRV.files||[]).filter(f=>!f.archived&&f.kind!=='fact'&&f.kind!=='mult'&&f.kind!=='catalog'),G={};
+  for(const f of act){const t=f.kind.startsWith('sales')?'s':f.kind.startsWith('stock')?'t':null;if(!t)continue;const g=grpOf(f.name);
+    const d=t==='s'?((datesFromName(f.name)||{}).to||String(f.created_at).slice(0,10)):(dateFromName(f.name)||String(f.created_at).slice(0,10));
+    (G[g+'|'+t]=G[g+'|'+t]||[]).push({f,d})}
+  const out=[];for(const gk in G){const keep=gk.endsWith('|s')?KEEP_SALES:KEEP_STOCK;const L=G[gk].sort((a,b)=>a.d<b.d?1:a.d>b.d?-1:(a.f.created_at<b.f.created_at?1:-1));out.push(...L.slice(keep).map(x=>x.f))}
+  return out;
+}
+async function archiveOld(){
+  const L=archivePlan();if(!L.length)return;
+  DRV.archiving=true;
+  try{
+    // сначала запоминаем, чему программа научилась на всей истории
+    const upto=DB.periods.reduce((m,p)=>p.to>m?p.to:m,DB.learnedUpto||'');
+    const learned={corr:DB.corr,log:DB.log.slice(-200),upto,at:new Date().toISOString()};
+    const {error:e1}=await DRV.sb.from('zakup_settings').update({learned}).eq('id',1);if(e1)throw e1;
+    const {error:e2}=await DRV.sb.from('zakup_reports').update({archived:true,archived_at:new Date().toISOString()}).in('id',L.map(f=>f.id));if(e2)throw e2;
+    L.forEach(f=>{f.archived=true;delete MEMC[f.id]});
+    say(`✓ В архив убрано отчётов: ${L.length} (${[...new Set(L.map(f=>grpOf(f.name)))].join(', ')}). В работе — последние ${KEEP_SALES} отчёта продаж и ${KEEP_STOCK} отчёт остатков на поставщика; обучение сохранено`,'ok');
+    await driveSync();
+  }catch(e){say('Архив: '+driveMsg(e),'err')}
+  finally{DRV.archiving=false}
 }
 let setT=null;
 function settingsSoon(){clearTimeout(setT);setT=setTimeout(saveSettings,1500)}
@@ -1503,7 +1533,7 @@ async function putReport(name,k,p,bytes){
   }
   let oldPath=null;
   if(old){const {data:o}=await DRV.sb.from('zakup_reports').select('storage_path').eq('id',old.id).maybeSingle();oldPath=o&&o.storage_path}
-  const {data,error}=await DRV.sb.from('zakup_reports').upsert({name,kind:k,parsed:p,storage_path:path},{onConflict:'name'}).select('id,name,kind,created_at').single();
+  const {data,error}=await DRV.sb.from('zakup_reports').upsert({name,kind:k,parsed:p,storage_path:path,archived:false,archived_at:null},{onConflict:'name'}).select('id,name,kind,created_at,archived').single();
   if(error){if(path)DRV.sb.storage.from(BUCKET).remove([path]);throw error}
   if(oldPath&&oldPath!==path)DRV.sb.storage.from(BUCKET).remove([oldPath]);
   if(old){delete MEMC[old.id]}
@@ -1535,8 +1565,8 @@ async function driveTake(items,bad){
   }
   DRV.busy=false;
   if(touched){
-    const items2=DRV.files.filter(f=>f.kind!=='fact'&&MEMC[f.id]).map(f=>({...MEMC[f.id],name:f.name,id:f.id}));
-    rebuild(items2,{mult:DB.mult,lastOrder:DB.lastOrder,aliases:DB.aliases,sup:DB.sup});
+    const items2=DRV.files.filter(f=>!f.archived&&f.kind!=='fact'&&MEMC[f.id]).map(f=>({...MEMC[f.id],name:f.name,id:f.id}));
+    rebuild(items2,{mult:DB.mult,lastOrder:DB.lastOrder,aliases:DB.aliases,sup:DB.sup,learned:DRV.learned});
     const upd=new Set(items.filter(g=>g.k.startsWith('sales')).map(g=>{const d=datesFromName(g.name);return d&&d.from+'|'+d.to}));
     const learned=DB.log.filter(e=>e.acc!=null&&upd.has(e.from+'|'+e.to)).map(e=>`${ru(e.from)}–${ru(e.to)}: точность прогноза ${Math.round(e.acc*100)}%`);
     if(learned.length)out.push('обучение: '+learned.join(', '));
@@ -1546,6 +1576,7 @@ async function driveTake(items,bad){
   if(toFact){tab='fact';if(!GEN||GEN.factOnly||GEN.trOnly)GEN={factOnly:true,at:Date.now()}}
   report(out,bad);run();
   const stk=items.filter(g=>g.k.startsWith('stock')).map(g=>g.name);if(stk.length&&touched)tgStockAlert(stk);
+  if(DRV.role!=='viewer'&&!DRV.archiving)archiveOld();
 }
 async function driveDelete(name){
   const f=DRV.files.find(x=>x.name===name);if(!f)return;
@@ -1554,7 +1585,7 @@ async function driveDelete(name){
   if(error){say(driveMsg(error),'err');return}
   if(o&&o.storage_path)DRV.sb.storage.from(BUCKET).remove([o.storage_path]);
   delete MEMC[f.id];DRV.files=DRV.files.filter(x=>x!==f);
-  rebuild(DRV.files.filter(x=>x.kind!=='fact'&&MEMC[x.id]).map(x=>({...MEMC[x.id],name:x.name,id:x.id})),{mult:DB.mult,lastOrder:DB.lastOrder,aliases:DB.aliases,sup:DB.sup});
+  rebuild(DRV.files.filter(x=>!x.archived&&x.kind!=='fact'&&MEMC[x.id]).map(x=>({...MEMC[x.id],name:x.name,id:x.id})),{mult:DB.mult,lastOrder:DB.lastOrder,aliases:DB.aliases,sup:DB.sup,learned:DRV.learned});
   driveBar();say(`✓ ${name} удалён из базы`,'ok');run();
 }
 
