@@ -169,6 +169,12 @@ td.pc+td,th.pc+th{text-align:left;white-space:normal;min-width:220px}
 .dgrid{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end}.dgrid label{display:grid;gap:4px;font-size:13px;color:var(--mute)}.dgrid input[type=text],.dgrid input[type=number]{min-height:40px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;font:inherit;background:var(--card);color:var(--ink);width:200px}
 .wd{display:flex;flex-wrap:wrap;gap:6px}.wd label{display:inline-flex;align-items:center;gap:4px;padding:6px 10px;border:1.5px solid var(--line);border-radius:8px;cursor:pointer;font-size:14px}
 details.dir h3{margin:14px 0 8px;font-size:16px}
+.boss{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin:0 0 10px}
+.bcard{border:2px solid var(--line);border-radius:16px;padding:16px;background:var(--card);display:grid;gap:10px}.bcard.win{border-color:var(--em)}
+.bh b{font-size:20px;margin-right:8px}.bh span{font-size:13px;color:var(--mute)}
+.bp b{font-size:40px;font-weight:800;margin-right:8px}.bp span{color:var(--mute)}.bcard.win .bp span{color:var(--emd);font-weight:700}
+.bar{height:12px;border-radius:99px;background:var(--bg);overflow:hidden}.bar i{display:block;height:100%;background:var(--em);border-radius:99px}
+.bcard table{width:100%;font-size:14px}.bcard td{padding:4px 6px;border-top:1px solid var(--line)}.bcard td:last-child{color:var(--mute);text-align:right}
 .sbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 14px}
 .sbar input{flex:1 1 280px;min-height:46px;border:2px solid var(--line);border-radius:12px;padding:0 14px;font:inherit;font-size:16px;background:var(--card);color:var(--ink)}
 .sbar input:focus{border-color:var(--em);outline:none}
@@ -236,6 +242,7 @@ tr.route td{background:var(--card);font-weight:600;text-align:left}
   <button role="tab" data-t="tr">Перемещения</button>
   <button role="tab" data-t="cov">Запас по магазинам</button>
   <button role="tab" data-t="sum">Сводка</button>
+  <button role="tab" data-t="boss">Кабинет</button>
   <button role="tab" data-t="help">Помощник</button>
   <button role="tab" data-t="learn">Поставщики</button>
   <button role="tab" data-t="dir">Справочник</button>
@@ -246,6 +253,7 @@ tr.route td{background:var(--card);font-weight:600;text-align:left}
   <span class="sp"></span>
   <button id="xl">Скачать Excel</button>
   <button id="sent" class="ghost">Заказ отправлен поставщику</button>
+  <button id="trDone" class="ghost">Перемещение выполнено</button>
  </div>
  <div id="view"></div>
 </section>
@@ -772,6 +780,49 @@ function dirBind(el,g){
   const dl=el.querySelector('[data-ddel]');if(dl)dl.onclick=async()=>{if(!confirm('Удалить поставщика '+g+' из справочника?'))return;delete DB.sup[g];dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}say('Поставщик '+g+' удалён','ok');run()};
 }
 let DIRO=null;
+const BOSS={month:null};
+const NAMES={'anna@tm.uz':'Анна','yana@tm.uz':'Яна','x.o.strong@mail.ru':'Олег'};
+const who=e=>NAMES[e]||String(e||'').split('@')[0];
+async function bossLoad(){
+  const box=$('bossBody');if(!box)return;
+  const m=BOSS.month||iso(new Date()).slice(0,7),from=m+'-01T00:00:00+05:00',d=new Date(m+'-01');d.setMonth(d.getMonth()+1);const to=iso(d)+'T00:00:00+05:00';
+  try{
+    const [A,O,P,T]=await Promise.all([
+      DRV.sb.from('zakup_actions').select('*').gte('created_at',from).lt('created_at',to).order('created_at',{ascending:false}),
+      DRV.sb.from('zakup_orders').select('id,grp,items,created_by,created_at').gte('created_at',from).lt('created_at',to),
+      DRV.sb.from('zakup_points').select('points').eq('id',1).maybeSingle(),
+      DRV.sb.from('zakup_team').select('email,role')]);
+    for(const r of [A,O,P,T])if(r.error)throw r.error;
+    const pt={order:2,order_pos:0,transfer:0.5,rc:0.5,fact:2,goal:90,...((P.data&&P.data.points)||{})};
+    const U={};const u=e=>U[e]=U[e]||{e,ord:0,ordPos:0,ordQty:0,tr:0,trPos:0,trQty:0,rc:0,rcPos:0,rcQty:0,fact:0,factPos:0,factQty:0};
+    (T.data||[]).filter(t=>t.role!=='viewer').forEach(t=>u(t.email));
+    (O.data||[]).forEach(o=>{const x=u(o.created_by),it=Object.values(o.items||{});x.ord++;x.ordPos+=it.length;x.ordQty+=it.reduce((a,v)=>a+(v.q||0),0)});
+    (A.data||[]).forEach(a=>{const x=u(a.created_by);if(a.kind==='transfer'){x.tr+=a.units;x.trPos+=a.positions;x.trQty+=+a.qty}else if(a.kind==='rc'){x.rc+=a.units;x.rcPos+=a.positions;x.rcQty+=+a.qty}else if(a.kind==='fact'){x.fact+=a.units;x.factPos+=a.positions;x.factQty+=+a.qty}});
+    const pts=x=>x.ord*pt.order+x.ordPos*pt.order_pos+x.tr*pt.transfer+x.rc*pt.rc+x.fact*pt.fact;
+    const L=Object.values(U).filter(x=>x.e!=='x.o.strong@mail.ru'||pts(x)>0).sort((a,b)=>pts(b)-pts(a));
+    const today=new Date(),isCur=m===iso(today).slice(0,7),dim=new Date(+m.slice(0,4),+m.slice(5),0).getDate(),day=isCur?today.getDate():dim;
+    box.innerHTML=`<div class="boss">${L.map(x=>{const p=Math.round(pts(x)*10)/10,pc=Math.min(100,Math.round(p/pt.goal*100)),fc=isCur&&day<dim?Math.round(p/day*dim):null;
+      return `<div class="bcard${p>=pt.goal?' win':''}"><div class="bh"><b>${esc(who(x.e))}</b><span>${esc(x.e)}</span></div>
+      <div class="bp"><b>${p}</b><span>из ${pt.goal} баллов${p>=pt.goal?' · премия ✓':fc!=null?` · к концу месяца ≈ ${fc}`:''}</span></div>
+      <div class="bar"><i style="width:${pc}%"></i></div>
+      <table><tbody>
+      <tr><td>Заказы поставщикам</td><td><b>${x.ord}</b></td><td>${fmt(x.ordPos)} поз. · ${fmt(x.ordQty)} шт</td></tr>
+      <tr><td>Перемещения (маршрутов)</td><td><b>${x.tr}</b></td><td>${fmt(x.trPos)} поз. · ${fmt(x.trQty)} шт</td></tr>
+      <tr><td>Со склада (магазинов)</td><td><b>${x.rc}</b></td><td>${fmt(x.rcPos)} поз. · ${fmt(x.rcQty)} шт</td></tr>
+      <tr><td>Накладные разнесены</td><td><b>${x.fact}</b></td><td>${fmt(x.factPos)} поз. · ${fmt(x.factQty)} шт</td></tr>
+      </tbody></table></div>`}).join('')}</div>
+    <h3>Сколько баллов за что</h3><p class="sub">Меняете только вы. Пересчёт сразу, за любой месяц.</p>
+    <div class="dgrid" id="bossPts">${[['order','Заказ поставщику'],['order_pos','За каждую позицию в заказе'],['transfer','Маршрут перемещения'],['rc','Магазин со склада'],['fact','Разнесённая накладная'],['goal','Премия при, баллов']].map(([k,l])=>`<label>${l}<input type="number" step="0.1" min="0" data-pt="${k}" value="${pt[k]}"></label>`).join('')}<button id="bossSave">Сохранить баллы</button></div>
+    <h3>Журнал за ${esc(m)}</h3>${(A.data||[]).length||(O.data||[]).length?`<div class="scroll"><table class="stack"><thead><tr><th>Когда</th><th>Кто</th><th>Что</th><th>Поставщик</th><th>Объём</th><th></th></tr></thead><tbody>
+      ${[...(A.data||[]).map(a=>({t:a.created_at,e:a.created_by,w:{transfer:'Перемещение',rc:'Со склада',fact:'Накладная'}[a.kind],g:a.grp,v:`${a.units} ${a.kind==='transfer'?'маршр.':a.kind==='rc'?'маг.':'шт'} · ${a.positions} поз. · ${fmt(+a.qty)} шт`,id:a.id,tb:'zakup_actions'})),
+         ...(O.data||[]).map(o=>{const it=Object.values(o.items||{});return{t:o.created_at,e:o.created_by,w:'Заказ',g:o.grp,v:`${it.length} поз. · ${fmt(it.reduce((a,v)=>a+(v.q||0),0))} шт`,id:o.id,tb:'zakup_orders'}})]
+        .sort((a,b)=>a.t<b.t?1:-1).slice(0,150).map(r=>`<tr><td>${ru(String(r.t).slice(0,10))} ${String(new Date(r.t).getHours()).padStart(2,'0')}:${String(new Date(r.t).getMinutes()).padStart(2,'0')}</td><td>${esc(who(r.e))}</td><td>${r.w}</td><td>${esc(r.g||'')}</td><td>${r.v}</td><td><button class="ghost" data-bdel="${r.tb}:${r.id}" title="Удалить ошибочную запись">✕</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">В этом месяце пока ничего не записано.</div>'}`;
+    $('bossSt').textContent=`Обновлено ${String(today.getHours()).padStart(2,'0')}:${String(today.getMinutes()).padStart(2,'0')}`;
+    $('bossSave').onclick=async()=>{const o={};box.querySelectorAll('[data-pt]').forEach(i=>o[i.dataset.pt]=Math.max(0,+i.value||0));if(!o.goal)o.goal=90;const {error}=await DRV.sb.from('zakup_points').update({points:o,updated_at:new Date().toISOString()}).eq('id',1);if(error){say('Баллы: '+driveMsg(error),'err');return}say('✓ Баллы сохранены','ok');bossLoad()};
+    box.querySelectorAll('[data-bdel]').forEach(b=>b.onclick=async()=>{if(!confirm('Удалить эту запись из журнала?'))return;const [tb,id]=b.dataset.bdel.split(':');const {error}=await DRV.sb.from(tb).delete().eq('id',id);if(error){say(driveMsg(error),'err');return}if(tb==='zakup_orders')ORDERS=ORDERS.filter(o=>String(o.id)!==id);bossLoad()});
+  }catch(e){$('bossSt').textContent='Ошибка: '+driveMsg(e)}
+}
+
 const RDY={ok:'Готов к заказу',warn:'Заказ будет неточным',bad:'Не хватает отчётов'};
 let SQ='',SF='all';
 function supSearch(){
@@ -840,6 +891,13 @@ function overStock(r){
 }
 const multInput=(k,f,ph)=>`<input class="mi" data-k="${esc(k)}" data-f="${f}" type="number" min="1" inputmode="numeric" value="${(DB.mult[k]||{})[f]||''}" placeholder="${ph}" aria-label="Кратность">`;
 const views={
+  boss(){
+    const m0=BOSS.month||iso(new Date()).slice(0,7),months=[0,1,2].map(i=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-i);return iso(d).slice(0,7)});
+    const MN=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'],mName=m=>MN[+m.slice(5)-1]+' '+m.slice(0,4);
+    return `<h2>Кабинет руководителя</h2><p class="sub">Выполненная работа сотрудников за месяц и баллы. Заказ засчитывается, когда нажата «Заказ отправлен поставщику» или скачан Excel заказа; перемещение — кнопкой «Перемещение выполнено»; накладная — кнопкой «Убрать в базу». Видите только вы.</p>
+    <div class="sbar"><select id="bossM">${months.map(m=>`<option value="${m}"${m===m0?' selected':''}>${mName(m)}</option>`).join('')}</select><span id="bossSt">Загружаю…</span></div>
+    <div id="bossBody"></div>`;
+  },
   dir(){
     const S=allSup(),ro=DRV.on&&DRV.role==='viewer',cnt={};for(const k in res.IG){const g=res.IG[k];cnt[g]=(cnt[g]||0)+1}
     const none=Object.keys(res.IG).filter(k=>res.IG[k]==='БЕЗ ГРУППЫ').length;
@@ -1020,10 +1078,10 @@ const views={
 const on0=(id,f)=>{const e=document.getElementById(id);if(e)e.onclick=f};
 function show(){
   const mode=GEN?(GEN.factOnly?'fact':GEN.trOnly?'trm':'rep'):'learn';
-  const allow=mode==='learn'?['sum','help','learn','dir','sup','dead','match','mul']:mode==='fact'?['fact']:mode==='trm'?[...(res.rcd.length?['rc']:[]),'tr','cov']:['order','dist',...(res.rcd.length?['rc']:[]),'tr','cov',...(res.facts.length?['fact']:[])];
+  const allow=mode==='learn'?['sum',...(DRV.on&&DRV.role==='admin'?['boss']:[]),'help','learn','dir','sup','dead','match','mul']:mode==='fact'?['fact']:mode==='trm'?[...(res.rcd.length?['rc']:[]),'tr','cov']:['order','dist',...(res.rcd.length?['rc']:[]),'tr','cov',...(res.facts.length?['fact']:[])];
   if(!allow.includes(tab))tab=allow[0];
   document.querySelectorAll('[role=tab]').forEach(b=>b.hidden=!allow.includes(b.dataset.t));
-  $('xl').hidden=mode==='learn';$('sent').hidden=mode!=='rep'||demo();$('sent').textContent=GEN&&GEN.sentAt?'✓ Заказ в истории':'Заказ отправлен поставщику';$('sent').disabled=!!(GEN&&GEN.sentAt)||(DRV.on&&DRV.role==='viewer');$('closeRep').hidden=mode==='learn';
+  $('xl').hidden=mode==='learn';$('sent').hidden=mode!=='rep'||demo();$('sent').textContent=GEN&&GEN.sentAt?'✓ Заказ в истории':'Заказ отправлен поставщику';$('sent').disabled=!!(GEN&&GEN.sentAt)||(DRV.on&&DRV.role==='viewer');$('trDone').hidden=mode!=='trm'||demo()||!DRV.on;$('trDone').textContent=GEN&&GEN.doneAt?'✓ Записано в работу':'Перемещение выполнено';$('trDone').disabled=!!(GEN&&GEN.doneAt)||(DRV.on&&DRV.role==='viewer')||!(res.trs.length||res.rcd.length);$('closeRep').hidden=mode==='learn';
   $('kpiSec').hidden=mode==='learn';$('parSec').hidden=mode==='learn';
   if(mode!=='learn'){const t=new Date(GEN.at);$('repHead').innerHTML=`<b>${mode==='fact'?'Распределение прихода':mode==='trm'?'Перемещения между магазинами':'Заказ'}</b><span>${mode==='fact'?esc([...new Set(res.facts.map(F=>F.sup).filter(Boolean))].join(', ')):'Поставщики: '+esc(GEN.groups.join(', '))} · сформирован ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}</span>`}
   document.querySelectorAll('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
@@ -1049,6 +1107,12 @@ function show(){
     DB.sup=DB.sup||{};const o={days,lead:v('lead'),safe:v('safe'),period:v('period')};if(o.period===0)o.period=null;if(!days.length&&o.lead==null&&o.safe==null&&o.period==null)delete DB.sup[g];else DB.sup[g]=o;
     dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}say('✓ График '+g+' сохранён','ok');run();
   });
+  on('trDone',async()=>{
+    if(GEN.doneAt)return;const g=(GEN.groups||[]).join(', ');let ok=true;
+    if(res.rcd.length){const st=new Set();let q=0;res.rcd.forEach(x=>{for(const s in x.give){st.add(s);q+=x.give[s]}});ok=await logAction('rc',{grp:g,positions:res.rcd.length,qty:q,units:st.size})&&ok}
+    if(res.trs.length){const rt=new Set(res.trs.map(t=>t.from+'→'+t.to));ok=await logAction('transfer',{grp:g,positions:new Set(res.trs.map(t=>t.it)).size,qty:res.trs.reduce((a,t)=>a+t.q,0),units:rt.size})&&ok}
+    if(ok){GEN.doneAt=Date.now();say('✓ Перемещение записано в выполненную работу','ok');show()}
+  });
   on('sent',async()=>{if(!res.order.some(x=>x.o)){say('Заказ пустой — сохранять нечего','err');return}const items={};res.order.forEach(x=>{if(x.o)items[x.k]=x.o});DB.lastOrder={date:iso(new Date()),items};dbPut();await saveOrders()});
   on('bkp',async()=>{
     const b=$('bkp');b.disabled=true;
@@ -1066,6 +1130,7 @@ function show(){
   });
   on('deadXl',()=>{const L=deadStock();const a=[['Магазин','Товар','Остаток','Без продаж, дн.','Другие магазины продали','Сумма','Куда перебросить'],...L.map(x=>[short(x.s),x.it,x.st,x.win,x.net,x.val?Math.round(x.val):'',x.to.map(([t,q])=>short(t)+' — '+q).join('; ')])];const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=[{wch:16},{wch:44},{wch:9},{wch:10},{wch:12},{wch:12},{wch:40}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Залежавшийся товар');saveFile(`Залежавшийся товар ${stamp()}.xlsx`,XLSX.write(wb,{bookType:'xlsx',type:'array'}))});
   if($('tgBox')&&DRV.on)tgLoad();
+  if($('bossBody')){bossLoad();$('bossM').onchange=e=>{BOSS.month=e.target.value;bossLoad()}}
   {const q=$('supQ');if(q){q.oninput=()=>{SQ=q.value;supSearch()};$('supF').onchange=e=>{SF=e.target.value;supSearch()};supSearch()}}
   document.querySelectorAll('details[data-dir]').forEach(d=>{const g=d.dataset.dir;const fill=()=>{const b=d.querySelector('.dirb');if(!b.dataset.ok){b.innerHTML=dirBody(g);b.dataset.ok=1;dirBind(b,g)}};d.addEventListener('toggle',()=>{if(d.open)fill()});if(DIRO===g){d.open=true;fill();DIRO=null}});
   on('dirAdd',async()=>{const g=grpClean($('dirNew').value);if(!grpOk(g)){say('Название — одно слово, минимум 3 буквы','err');return}if(allSup().includes(g)){say('Такой поставщик уже есть','err');return}DB.sup=DB.sup||{};DB.sup[g]={};dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}DIRO=g;say('✓ Поставщик '+g+' добавлен','ok');run()});
@@ -1075,8 +1140,8 @@ function show(){
   {const q=$('mQ'),g=$('mG');if(q){const f=()=>{const v=q.value.trim().toLowerCase(),gg=g.value;let n=0,t=0;document.querySelectorAll('[data-mrow]').forEach(r=>{t++;const ok=(!v||r.dataset.n.includes(v))&&(!gg||r.dataset.g===gg);r.hidden=!ok;if(ok)n++});$('mCnt').textContent=v||gg?`Найдено ${n} из ${t}`:`Всего ${t}`};q.oninput=f;g.onchange=f;f()}}
   on('mOnly',()=>{$('view').dataset.only=$('view').dataset.only==='1'?'0':'1';show()});
   on('mSave',()=>{const wb=XLSX.utils.book_new();const a=[['Товар','Кратность заказа','Кратность распределения','Поставщик','Действует сейчас','Откуда'],...res.order.map(x=>{const m=DB.mult[x.k]||{},pm=PK(x.k)&&PK(x.k).mult;return[x.it,m.o||'',m.d||'',res.IG[x.k]||'',m.o||pm||res.p.mult,m.o?'вписана вручную':pm?'справочник поставщика':'по умолчанию']})];const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=[{wch:44},{wch:18},{wch:22}];XLSX.utils.book_append_sheet(wb,ws,'Кратности');saveFile('Справочник кратностей.xlsx',XLSX.write(wb,{bookType:'xlsx',type:'array'}))});
-  document.querySelectorAll('[data-farc]').forEach(b=>b.onclick=()=>{closeFacts([b.dataset.farc]);say('✓ Накладная убрана в базу: '+b.dataset.farc,'ok');if(!up.facts.length&&!GEN)tab='sup';run()});
-  on('fClearAll',()=>{const n=up.facts.length;closeFacts();say(`✓ Убрано в базу накладных: ${n}`,'ok');tab='sup';run()});
+  document.querySelectorAll('[data-farc]').forEach(b=>b.onclick=()=>{logFacts([b.dataset.farc]);closeFacts([b.dataset.farc]);say('✓ Накладная убрана в базу: '+b.dataset.farc,'ok');if(!up.facts.length&&!GEN)tab='sup';run()});
+  on('fClearAll',()=>{const n=up.facts.length;logFacts(up.facts.map(f=>f.name));closeFacts();say(`✓ Убрано в базу накладных: ${n}`,'ok');tab='sup';run()});
   on('bSave2',saveBase);
   on('bWipe',e=>{const b=e.target;if(b.dataset.sure){DB=EMPTY();dbPut();say('Память очищена','ok');run()}else{b.dataset.sure='1';b.textContent='Точно очистить? Нажмите ещё раз';b.classList.remove('ghost')}});
   document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const [f,t]=b.dataset.del.split('|');const P1=DB.periods.find(p=>p.from===f&&p.to===t);if(DRV.on&&P1){if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Удалить отчёт из базы?';b.classList.remove('ghost');return}driveDelete(P1.file).catch(e=>say(driveMsg(e),'err'));return}DB.periods=DB.periods.filter(p=>!(p.from===f&&p.to===t));dbPut();run()});
@@ -1408,6 +1473,18 @@ async function saveOrders(){
   else{const t=new Date().toISOString();DB.orders=(DB.orders||[]).concat(rows.map(r=>({...r,created_at:t})));ORDERS=DB.orders;dbPut()}
   if(GEN)GEN.sentAt=Date.now();show();
   say(`✓ Заказ сохранён в историю: ${rows.map(r=>r.grp).join(', ')} — после прихода сравню с накладной`,'ok');
+}
+/* ---------- журнал работы для кабинета руководителя ---------- */
+async function logAction(kind,o){
+  if(!DRV.on||DRV.role==='viewer')return false;
+  const {error}=await DRV.sb.from('zakup_actions').insert({kind,grp:o.grp||null,positions:o.positions||0,qty:o.qty||0,units:o.units||0,meta:o.meta||null});
+  if(error){say('Не записалось в журнал работы: '+driveMsg(error),'err');return false}return true;
+}
+async function logFacts(names){
+  if(!DRV.on||DRV.role==='viewer')return;
+  for(const nm of names){const F=res.facts.find(f=>f.name===nm);if(!F)continue;
+    const {data:ex}=await DRV.sb.from('zakup_actions').select('id').eq('kind','fact').contains('meta',{name:nm}).limit(1);if(ex&&ex.length)continue;
+    await logAction('fact',{grp:F.grp,positions:F.rows.length,qty:F.rows.reduce((a,x)=>a+x.q,0),units:1,meta:{name:nm}})}
 }
 /* ---------- Telegram ---------- */
 let TG=null;
