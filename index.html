@@ -884,11 +884,18 @@ const views={
     </tbody></table></div>`;
   },
   mul(){
-    const only=$('view').dataset.only==='1',L=res.order.filter(x=>!only||!DB.mult[x.k]);
-    return `<h2>Справочник кратностей</h2><p class="sub">Распределение с РЦ идёт той же кратностью, что и заказ; вторую колонку заполняйте, только если по магазинам возите другой упаковкой. Пустое поле — кратность по умолчанию (${res.p.mult}). Кратности хранятся в памяти и попадают в файл базы.</p>
+    // действующая кратность: вписанная вручную → из справочника поставщика → общая по умолчанию
+    const src=k=>{const m=DB.mult[k]||{},pm=PK(k)&&PK(k).mult;return m.o?['hand',m.o]:pm?['cat',pm]:['def',res.p.mult]};
+    const SN={hand:'вписана вручную',cat:'из справочника поставщика',def:'по умолчанию'};
+    const only=$('view').dataset.only==='1',G=[...new Set(res.order.map(x=>res.IG[x.k]).filter(Boolean))].sort();
+    const L=res.order.filter(x=>!only||src(x.k)[0]==='def').slice().sort((a,b)=>(res.IG[a.k]||'').localeCompare(res.IG[b.k]||'','ru')||a.it.localeCompare(b.it,'ru'));
+    const cnt=t=>res.order.filter(x=>src(x.k)[0]===t).length;
+    return `<h2>Справочник кратностей</h2><p class="sub">Какая кратность действует для каждого товара и откуда она взята: вписанная вручную важнее справочника поставщика, справочник — важнее общей (${res.p.mult}). Вписать или поправить можно прямо здесь — сохранится сразу. Чтобы вернуть кратность из справочника, очистите поле. Вторая колонка — только если по магазинам возите другой упаковкой.</p>
+    <div class="kpi"><div><b>${cnt('hand')}</b><span>вписаны вручную</span></div><div><b>${cnt('cat')}</b><span>из справочника поставщика</span></div><div class="${cnt('def')?'hl':''}"><b>${cnt('def')}</b><span>без кратности — по умолчанию ${res.p.mult}</span></div><div><b>${res.order.length}</b><span>товаров всего</span></div></div>
+    <div class="sbar"><input type="search" id="mQ" placeholder="Поиск товара" autocomplete="off"><select id="mG"><option value="">Все поставщики</option>${G.map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select><span id="mCnt"></span></div>
     <div class="row"><button class="ghost" id="mOnly">${only?'Показать все':'Только без кратности'}</button><button class="ghost" id="mSave">Скачать справочник</button><label class="btn"><input type="file" id="fMult" accept=".xlsx,.xls">Загрузить справочник</label></div>
-    <div class="scroll"><table class="stack"><thead><tr><th>Товар</th><th>Кратность заказа</th><th>С РЦ, если отличается</th></tr></thead><tbody>
-    ${L.map(x=>`<tr><td>${esc(x.it)}</td><td>${multInput(x.k,'o',res.p.mult)}</td><td>${multInput(x.k,'d',(DB.mult[x.k]||{}).o||res.p.mult)}</td></tr>`).join('')}
+    <div class="scroll"><table class="stack"><thead><tr><th>Товар</th><th>Поставщик</th><th>Кратность заказа</th><th>Откуда</th><th>С РЦ, если отличается</th></tr></thead><tbody>
+    ${L.map(x=>{const [t,v]=src(x.k);return `<tr data-mrow data-g="${esc(res.IG[x.k]||'')}" data-n="${esc(x.it.toLowerCase())}"><td>${esc(x.it)}</td><td>${esc(res.IG[x.k]||'')}</td><td>${multInput(x.k,'o',v)}</td><td class="${t==='def'?'bad':t==='cat'?'z':''}">${SN[t]}${t==='cat'?' · '+v:''}</td><td>${multInput(x.k,'d',v)}</td></tr>`}).join('')}
     </tbody></table></div>`;
   },
   match(){
@@ -971,8 +978,9 @@ function show(){
   document.querySelectorAll('[data-help]').forEach(a=>a.onclick=()=>{SQ=a.dataset.help;SF='all';tab='help';run();scrollTo({top:0})});
   document.querySelectorAll('[data-trg]').forEach(b=>b.onclick=()=>{const v=b.dataset.trg;const g=v==='*'?[...document.querySelectorAll('.card [data-gen]')].map(x=>x.dataset.gen):[v];GEN={groups:g,trOnly:true,at:Date.now()};tab='rc';run();say('');scrollTo({top:0})});
   on('tgAll',()=>{$('view').dataset.all=$('view').dataset.all==='1'?'0':'1';show()});
+  {const q=$('mQ'),g=$('mG');if(q){const f=()=>{const v=q.value.trim().toLowerCase(),gg=g.value;let n=0,t=0;document.querySelectorAll('[data-mrow]').forEach(r=>{t++;const ok=(!v||r.dataset.n.includes(v))&&(!gg||r.dataset.g===gg);r.hidden=!ok;if(ok)n++});$('mCnt').textContent=v||gg?`Найдено ${n} из ${t}`:`Всего ${t}`};q.oninput=f;g.onchange=f;f()}}
   on('mOnly',()=>{$('view').dataset.only=$('view').dataset.only==='1'?'0':'1';show()});
-  on('mSave',()=>{const wb=XLSX.utils.book_new();const a=[['Товар','Кратность заказа','Кратность распределения'],...res.order.map(x=>{const m=DB.mult[x.k]||{};return[x.it,m.o||'',m.d||'']})];const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=[{wch:44},{wch:18},{wch:22}];XLSX.utils.book_append_sheet(wb,ws,'Кратности');saveFile('Справочник кратностей.xlsx',XLSX.write(wb,{bookType:'xlsx',type:'array'}))});
+  on('mSave',()=>{const wb=XLSX.utils.book_new();const a=[['Товар','Кратность заказа','Кратность распределения','Поставщик','Действует сейчас','Откуда'],...res.order.map(x=>{const m=DB.mult[x.k]||{},pm=PK(x.k)&&PK(x.k).mult;return[x.it,m.o||'',m.d||'',res.IG[x.k]||'',m.o||pm||res.p.mult,m.o?'вписана вручную':pm?'справочник поставщика':'по умолчанию']})];const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=[{wch:44},{wch:18},{wch:22}];XLSX.utils.book_append_sheet(wb,ws,'Кратности');saveFile('Справочник кратностей.xlsx',XLSX.write(wb,{bookType:'xlsx',type:'array'}))});
   document.querySelectorAll('[data-farc]').forEach(b=>b.onclick=()=>{closeFacts([b.dataset.farc]);say('✓ Накладная убрана в базу: '+b.dataset.farc,'ok');if(!up.facts.length&&!GEN)tab='sup';run()});
   on('fClearAll',()=>{const n=up.facts.length;closeFacts();say(`✓ Убрано в базу накладных: ${n}`,'ok');tab='sup';run()});
   on('bSave2',saveBase);
