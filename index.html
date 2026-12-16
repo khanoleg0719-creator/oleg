@@ -241,6 +241,7 @@ tr.route td{background:var(--card);font-weight:600;text-align:left}
   <button role="tab" data-t="mul">Кратности</button>
   <span class="sp"></span>
   <button id="xl">Скачать Excel</button>
+  <button id="sent" class="ghost">Заказ отправлен поставщику</button>
  </div>
  <div id="view"></div>
 </section>
@@ -498,12 +499,32 @@ function rates(periods,hl,corr){
   const n=W.length,M=W.map((a,i)=>W.map((b,j)=>i===j||sameSrc(a.p,b.p)));
   const acc={};
   W.forEach(({p,w},i)=>{for(const it in p.sales){const k=key(it);const a=acc[k]=acc[k]||{q:{},in:new Set(),first:p.from};a.in.add(i);if(p.from<a.first)a.first=p.from;for(const s in p.sales[it])a.q[s]=(a.q[s]||0)+w*p.sales[it][s]}});
+  // остатки на начало каждого периода: если в магазине был ноль и за период ни одной продажи —
+  // товара просто не было на полке, эти дни не считаем «нет спроса»
+  const SN=W.map(({p})=>{try{return snapsIn(p)}catch(e){return []}});
   for(const k in acc){
-    const a=acc[k];let den=0;
-    for(let j=0;j<n;j++){if(W[j].p.to<a.first)continue;let cov=a.in.has(j);if(!cov)for(const i of a.in)if(M[i][j]){cov=true;break}if(cov)den+=W[j].w*W[j].d}
-    const o=out[k]={};for(const s in a.q)o[s]=a.q[s]/den*((corr&&corr[s])||1);
+    const a=acc[k];let den=0;const ex={};
+    for(let j=0;j<n;j++){if(W[j].p.to<a.first)continue;let cov=a.in.has(j);if(!cov)for(const i of a.in)if(M[i][j]){cov=true;break}if(!cov)continue;
+      const wd=W[j].w*W[j].d;den+=wd;
+      if(SN[j].length){for(const s in a.q){if(!emptyIn(SN[j],k,s))continue;const q=salesAt(W[j].p,k,s);if(!q)ex[s]=(ex[s]||0)+wd}}
+    }
+    const o=out[k]={};for(const s in a.q){const d=den-(ex[s]||0);o[s]=d>0?a.q[s]/Math.max(d,den*0.25)*((corr&&corr[s])||1):0}
   }
   return out;
+}
+const SKC=new WeakMap();
+function salesAt(p,k,s){
+  // продажи товара k в магазине s за период p (по ключу названия)
+  let m=SKC.get(p);if(!m){m={};for(const it in p.sales)m[key(it)]=p.sales[it];SKC.set(p,m)}
+  return ((m[k]||{})[s])||0;
+}
+function snapsIn(P0){
+  const f=+pd(P0.from)-3*DAY,t=+pd(P0.to),K=keysOf(P0);
+  return (DB.snaps||[]).filter(sn=>{const d=+pd(sn.date);if(d<f||d>t)return false;let hit=0;for(const k of K)if(sn.data[k])hit++;return K.size&&hit/K.size>=0.3});
+}
+function emptyIn(SS,k,s){
+  // товар k в магазине s был на нуле хотя бы на одном снимке за период
+  for(const sn of SS){const st=sn.data[k];if(st&&!(st[s]>0))return true}return false;
 }
 function snapAt(P0){
   // остатки на начало периода (±3 дня), если такой снимок есть и он про тот же товар
@@ -515,17 +536,18 @@ function snapAt(P0){
 function learn(P0){
   // перед добавлением периода сравниваем прогноз с фактом и поправляем магазины
   const prev=DB.periods.filter(p=>p.to<P0.from&&sameSrc(p,P0));if(!prev.length)return null;
-  const f=rates(prev,P().hl,DB.corr),d=daysOf(P0),S={},sn=snapAt(P0),item={};
+  const f=rates(prev,P().hl,DB.corr),d=daysOf(P0),S={},SS=snapsIn(P0),sn=SS[0]||null,item={};
   const act={};for(const it in P0.sales)act[key(it)]=P0.sales[it];
   const keys=new Set([...Object.keys(act),...Object.keys(f)].filter(k=>f[k]));
   let cut=0;
   for(const k of keys){
-    const A=act[k]||{},F=f[k]||{};const st=sn?(sn.data[k]||{}):null;
+    const A=act[k]||{},F=f[k]||{};
     let ia=0,iff=0;
     for(const s of new Set([...Object.keys(A),...Object.keys(F)])){
       if(isRC(s))continue;
-      const a=A[s]||0,fc=(F[s]||0)*d;ia+=a;iff+=fc;
-      if(st&&!(st[s]>0)&&a===0){cut++;continue}
+      const a=A[s]||0,fc=(F[s]||0)*d;
+      if(a===0&&emptyIn(SS,k,s)){cut++;continue}
+      ia+=a;iff+=fc;
       const x=S[s]=S[s]||{a:0,f:0};x.a+=a;x.f+=fc;
     }
     item[k]=[ia,iff];
@@ -694,6 +716,7 @@ function readiness(g,x){
     else if(lag>1)L.push(['warn',`Продажи по ${ru(last)}`,`Можно догрузить с ${ru(addDays(last,1))} по ${ru(yest)} (${lag} дн.)`]);
     for(let i=1;i<M.length;i++)L.push(['warn',`Пропуск в продажах: ${ru(addDays(M[i-1][1],1))}–${ru(addDays(M[i][0],-1))}`,'Загрузите продажи за эти дни — иначе пропуск выглядит как неделя без продаж']);
     if(days<14)L.push(['warn',`Мало истории продаж: ${days} дн.`,'Для надёжного прогноза нужно хотя бы 2–4 недели продаж']);
+    {const lg=DB.log.filter(e=>e.grp===g&&e.net).slice(-1)[0];if(lg&&(lg.net<0.8||lg.net>1.25))L.push(['warn',`Продажи ${ru(lg.from)}–${ru(lg.to)} на ${Math.abs(Math.round((lg.net-1)*100))}% ${lg.net<1?'ниже':'выше'} прогноза по всей сети`,lg.net<1?'Проверьте, не было ли перебоев с поставкой или товара на складе. Если это сезонный спад — следующий заказ сделайте меньше вручную: программа подстроится только через 1–2 недели':'Спрос растёт — проверьте, хватит ли заказа; программа подстроится через 1–2 недели'])}
     if(x.per>=2&&x.acc!=null&&x.acc<0.6)L.push(['info',`Точность прогноза ${Math.round(x.acc*100)}%`,'Растёт с каждым новым периодом продаж; загружайте продажи раз в неделю и остатки на начало периода']);
   }
   const sg=res.SG&&res.SG[g];if(sg&&sg.size&&sg.size<res.shops.length)L.push(['info',`Продажи только по ${sg.size} магазинам из ${res.shops.length}`,'Заказ и перемещения считаются только по ним. Если нужны все филиалы — загрузите продажи по всем']);
@@ -946,7 +969,7 @@ function show(){
   const allow=mode==='learn'?['sum','help','learn','sup','dead','match','mul']:mode==='fact'?['fact']:mode==='trm'?[...(res.rcd.length?['rc']:[]),'tr','cov']:['order','dist',...(res.rcd.length?['rc']:[]),'tr','cov',...(res.facts.length?['fact']:[])];
   if(!allow.includes(tab))tab=allow[0];
   document.querySelectorAll('[role=tab]').forEach(b=>b.hidden=!allow.includes(b.dataset.t));
-  $('xl').hidden=mode==='learn';$('closeRep').hidden=mode==='learn';
+  $('xl').hidden=mode==='learn';$('sent').hidden=mode!=='rep'||demo();$('sent').textContent=GEN&&GEN.sentAt?'✓ Заказ в истории':'Заказ отправлен поставщику';$('sent').disabled=!!(GEN&&GEN.sentAt)||(DRV.on&&DRV.role==='viewer');$('closeRep').hidden=mode==='learn';
   $('kpiSec').hidden=mode==='learn';$('parSec').hidden=mode==='learn';
   if(mode!=='learn'){const t=new Date(GEN.at);$('repHead').innerHTML=`<b>${mode==='fact'?'Распределение прихода':mode==='trm'?'Перемещения между магазинами':'Заказ'}</b><span>${mode==='fact'?esc([...new Set(res.facts.map(F=>F.sup).filter(Boolean))].join(', ')):'Поставщики: '+esc(GEN.groups.join(', '))} · сформирован ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}</span>`}
   document.querySelectorAll('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
@@ -972,6 +995,7 @@ function show(){
     DB.sup=DB.sup||{};const o={days,lead:v('lead'),safe:v('safe'),period:v('period')};if(o.period===0)o.period=null;if(!days.length&&o.lead==null&&o.safe==null&&o.period==null)delete DB.sup[g];else DB.sup[g]=o;
     dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}say('✓ График '+g+' сохранён','ok');run();
   });
+  on('sent',async()=>{if(!res.order.some(x=>x.o)){say('Заказ пустой — сохранять нечего','err');return}const items={};res.order.forEach(x=>{if(x.o)items[x.k]=x.o});DB.lastOrder={date:iso(new Date()),items};dbPut();await saveOrders()});
   on('deadXl',()=>{const L=deadStock();const a=[['Магазин','Товар','Остаток','Без продаж, дн.','Другие магазины продали','Сумма','Куда перебросить'],...L.map(x=>[short(x.s),x.it,x.st,x.win,x.net,x.val?Math.round(x.val):'',x.to.map(([t,q])=>short(t)+' — '+q).join('; ')])];const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=[{wch:16},{wch:44},{wch:9},{wch:10},{wch:12},{wch:12},{wch:40}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Залежавшийся товар');saveFile(`Залежавшийся товар ${stamp()}.xlsx`,XLSX.write(wb,{bookType:'xlsx',type:'array'}))});
   if($('tgBox')&&DRV.on)tgLoad();
   {const q=$('supQ');if(q){q.oninput=()=>{SQ=q.value;supSearch()};$('supF').onchange=e=>{SF=e.target.value;supSearch()};supSearch()}}
@@ -1289,11 +1313,13 @@ $('xl').onclick=async()=>{
 };
 
 async function saveOrders(){
+  if(GEN&&GEN.sentAt){return}
   // заказ запоминается по поставщикам — потом его сравним с приходом
   const by={};res.order.forEach(x=>{if(!x.o)return;const g=res.IG[x.k];(by[g]=by[g]||{})[x.k]={q:x.o,n:x.it}});
   const rows=Object.entries(by).map(([grp,items])=>({grp,items}));if(!rows.length)return;
   if(DRV.on){if(DRV.role==='viewer')return;const {data,error}=await DRV.sb.from('zakup_orders').insert(rows).select('id,grp,items,created_at,created_by');if(error){say('Заказ не сохранился в историю: '+driveMsg(error),'err');return}ORDERS=ORDERS.concat(data||[])}
   else{const t=new Date().toISOString();DB.orders=(DB.orders||[]).concat(rows.map(r=>({...r,created_at:t})));ORDERS=DB.orders;dbPut()}
+  if(GEN)GEN.sentAt=Date.now();show();
   say(`✓ Заказ сохранён в историю: ${rows.map(r=>r.grp).join(', ')} — после прихода сравню с накладной`,'ok');
 }
 /* ---------- Telegram ---------- */
