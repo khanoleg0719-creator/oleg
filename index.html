@@ -124,7 +124,7 @@ section.up{padding-top:18px}
 <style>
 .kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));border-bottom:1px solid var(--line)}
 .kpi div{padding:20px;border-right:1px solid var(--line)}
-.kpi b{display:block;font-size:clamp(30px,4vw,44px);font-weight:800;line-height:1.05}
+.kpi b{display:block;font-size:clamp(26px,3vw,40px);font-weight:800;line-height:1.05;white-space:nowrap}
 .kpi span{font-size:14px;color:var(--mute)}
 .kpi .hl{background:var(--pk)}
 .kpi .hl span{color:var(--ink)}
@@ -147,8 +147,8 @@ section.up{padding-top:18px}
 </div></section>
 
 <style>
-.tabs{display:flex;gap:8px;flex-wrap:wrap;padding:18px 0 10px;align-items:center}
-.tabs button{background:transparent;color:var(--ink);border-color:var(--line)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;padding:18px 0 10px;align-items:center}
+.tabs button{background:transparent;color:var(--ink);border-color:var(--line);padding:0 14px;min-height:40px;font-size:15px}
 .tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .tabs .sp{flex:1}
 .tabs #xl{background:var(--em);border-color:var(--em);color:#fff}
@@ -169,11 +169,11 @@ td.pc+td,th.pc+th{text-align:left;white-space:normal;min-width:220px}
 .dgrid{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end}.dgrid label{display:grid;gap:4px;font-size:13px;color:var(--mute)}.dgrid input[type=text],.dgrid input[type=number]{min-height:40px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;font:inherit;background:var(--card);color:var(--ink);width:200px}
 .wd{display:flex;flex-wrap:wrap;gap:6px}.wd label{display:inline-flex;align-items:center;gap:4px;padding:6px 10px;border:1.5px solid var(--line);border-radius:8px;cursor:pointer;font-size:14px}
 details.dir h3{margin:14px 0 8px;font-size:16px}
-.boss{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin:0 0 10px}
+.boss{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px;margin:0 0 10px}
 .bcard{border:2px solid var(--line);border-radius:16px;padding:16px;background:var(--card);display:grid;gap:10px}.bcard.win{border-color:var(--em)}
 .bh b{font-size:20px;margin-right:8px}.bh span{font-size:13px;color:var(--mute)}
 .bp b{font-size:40px;font-weight:800;margin-right:8px}.bp span{color:var(--mute)}.bcard.win .bp span{color:var(--emd);font-weight:700}
-.bar{height:12px;border-radius:99px;background:var(--bg);overflow:hidden}.bar i{display:block;height:100%;background:var(--em);border-radius:99px}
+.pbar{height:12px;border-radius:99px;background:var(--bg);overflow:hidden}.pbar i{display:block;height:100%;background:var(--em);border-radius:99px}
 .bcard table{width:100%;font-size:14px}.bcard td{padding:4px 6px;border-top:1px solid var(--line)}.bcard td:last-child{color:var(--mute);text-align:right}
 .sbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 14px}
 .sbar input{flex:1 1 280px;min-height:46px;border:2px solid var(--line);border-radius:12px;padding:0 14px;font:inherit;font-size:16px;background:var(--card);color:var(--ink)}
@@ -192,6 +192,10 @@ details.hl1 li{display:grid;gap:2px;padding:8px 10px;border-radius:8px;backgroun
 details.hl1 li.bad{border-left-color:#c0172b}details.hl1 li.warn{border-left-color:#d9a400}details.hl1 li.info{border-left-color:var(--line)}
 details.hl1 li span{font-size:14px;color:var(--mute)}
 ol.todo{margin:0 0 10px;padding-left:22px;display:grid;gap:6px}
+.today.warn{background:light-dark(#fff7e0,#33280a);border-color:#d9a400}
+details.hl1>summary{list-style:none}details.hl1>summary::-webkit-details-marker{display:none}
+details.hl1>summary::before{content:'▸';color:var(--mute);font-size:14px;width:12px;transition:transform .15s}details.hl1[open]>summary::before{transform:rotate(90deg)}
+details.hl1 summary .z{color:var(--mute);font-size:14px;font-weight:400}
 .today{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:14px 18px;margin:0 0 16px;border-radius:14px;background:light-dark(#e9f7f0,#0d2d20);border:2px solid var(--em)}
 .today b{font-size:17px}
 .tdy{display:grid;gap:8px}.tdy>b{margin-bottom:2px}
@@ -251,9 +255,9 @@ tr.route td{background:var(--card);font-weight:600;text-align:left}
   <button role="tab" data-t="match">Сопоставление</button>
   <button role="tab" data-t="mul">Кратности</button>
   <span class="sp"></span>
-  <button id="xl">Скачать Excel</button>
-  <button id="sent" class="ghost">Заказ отправлен поставщику</button>
+  <button id="sent" class="ghost">Заказ отправлен</button>
   <button id="trDone" class="ghost">Перемещение выполнено</button>
+  <button id="xl">Скачать Excel</button>
  </div>
  <div id="view"></div>
 </section>
@@ -683,6 +687,8 @@ function kpi(){
   const st=r.order.reduce((a,x)=>a+x.net,0),dd=r.order.reduce((a,x)=>a+x.netD,0);
   const zero=Object.values(r.cov).reduce((a,c)=>a+c.zero,0),dead=Object.values(r.cov).reduce((a,c)=>a+c.dead,0);
   const f=r.facts.reduce((a,F)=>a+F.rows.reduce((b,x)=>b+x.q,0),0),fn=r.facts.reduce((a,F)=>a+F.rows.length,0);
+  if(GEN&&GEN.factOnly){const F=r.facts,shp=new Set();let unk=0;F.forEach(x=>x.rows.forEach(y=>{for(const s in y.give)if(y.give[s])shp.add(s);if(!y.known)unk++}));
+    $('kpi').innerHTML=[['hl',fmt(f)+' шт',`приход по факту · ${F.length} ${F.length===1?'накладная':F.length<5?'накладные':'накладных'}, ${fn} позиций`],['',String(shp.size),'магазинов получат товар'],['',dd?fmt(st/dd)+' дн.':'—',`запас сети: ${fmt(st)} шт при ${fmt(dd)} шт/день`],['',String(unk),unk?'позиций без истории продаж — разложены поровну':'все позиции с историей продаж']].map(([c,b,s])=>`<div class="${c}"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');return}
   if(GEN&&GEN.trOnly){const it=new Set(r.trs.map(t=>t.it)).size,from=new Set(r.trs.map(t=>t.from)).size;
     const rq=r.rcd.reduce((a,x)=>a+Object.values(x.give).reduce((b,c)=>b+c,0),0);$('kpi').innerHTML=[['hl',fmt(rq)+' шт',`со склада по магазинам · ${r.rcd.length} позиций`],['',fmt(tq)+' шт',`между магазинами · ${routes} маршрутов, ${it} товаров`],['',dd?fmt(st/dd)+' дн.':'—',`запас сети: ${fmt(st)} шт при ${fmt(dd)} шт/день`],['',String(zero),`товар продаётся, а в магазине ноль · ${fmt(dead)} шт лежат без продаж`]].map(([c,b,s])=>`<div class="${c}"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');return}
   $('kpi').innerHTML=[
@@ -804,7 +810,7 @@ async function bossLoad(){
     box.innerHTML=`<div class="boss">${L.map(x=>{const p=Math.round(pts(x)*10)/10,pc=Math.min(100,Math.round(p/pt.goal*100)),fc=isCur&&day<dim?Math.round(p/day*dim):null;
       return `<div class="bcard${p>=pt.goal?' win':''}"><div class="bh"><b>${esc(who(x.e))}</b><span>${esc(x.e)}</span></div>
       <div class="bp"><b>${p}</b><span>из ${pt.goal} баллов${p>=pt.goal?' · премия ✓':fc!=null?` · к концу месяца ≈ ${fc}`:''}</span></div>
-      <div class="bar"><i style="width:${pc}%"></i></div>
+      <div class="pbar"><i style="width:${pc}%"></i></div>
       <table><tbody>
       <tr><td>Заказы поставщикам</td><td><b>${x.ord}</b></td><td>${fmt(x.ordPos)} поз. · ${fmt(x.ordQty)} шт</td></tr>
       <tr><td>Перемещения (маршрутов)</td><td><b>${x.tr}</b></td><td>${fmt(x.trPos)} поз. · ${fmt(x.trQty)} шт</td></tr>
@@ -813,7 +819,7 @@ async function bossLoad(){
       </tbody></table></div>`}).join('')}</div>
     <h3>Сколько баллов за что</h3><p class="sub">Меняете только вы. Пересчёт сразу, за любой месяц.</p>
     <div class="dgrid" id="bossPts">${[['order','Заказ поставщику'],['order_pos','За каждую позицию в заказе'],['transfer','Маршрут перемещения'],['rc','Магазин со склада'],['fact','Разнесённая накладная'],['goal','Премия при, баллов']].map(([k,l])=>`<label>${l}<input type="number" step="0.1" min="0" data-pt="${k}" value="${pt[k]}"></label>`).join('')}<button id="bossSave">Сохранить баллы</button></div>
-    <h3>Журнал за ${esc(m)}</h3>${(A.data||[]).length||(O.data||[]).length?`<div class="scroll"><table class="stack"><thead><tr><th>Когда</th><th>Кто</th><th>Что</th><th>Поставщик</th><th>Объём</th><th></th></tr></thead><tbody>
+    <h3>Журнал · ${['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'][+m.slice(5)-1]} ${m.slice(0,4)}</h3>${(A.data||[]).length||(O.data||[]).length?`<div class="scroll"><table class="stack"><thead><tr><th>Когда</th><th>Кто</th><th>Что</th><th>Поставщик</th><th>Объём</th><th></th></tr></thead><tbody>
       ${[...(A.data||[]).map(a=>({t:a.created_at,e:a.created_by,w:{transfer:'Перемещение',rc:'Со склада',fact:'Накладная'}[a.kind],g:a.grp,v:`${a.units} ${a.kind==='transfer'?'маршр.':a.kind==='rc'?'маг.':'шт'} · ${a.positions} поз. · ${fmt(+a.qty)} шт`,id:a.id,tb:'zakup_actions'})),
          ...(O.data||[]).map(o=>{const it=Object.values(o.items||{});return{t:o.created_at,e:o.created_by,w:'Заказ',g:o.grp,v:`${it.length} поз. · ${fmt(it.reduce((a,v)=>a+(v.q||0),0))} шт`,id:o.id,tb:'zakup_orders'}})]
         .sort((a,b)=>a.t<b.t?1:-1).slice(0,150).map(r=>`<tr><td>${ru(String(r.t).slice(0,10))} ${String(new Date(r.t).getHours()).padStart(2,'0')}:${String(new Date(r.t).getMinutes()).padStart(2,'0')}</td><td>${esc(who(r.e))}</td><td>${r.w}</td><td>${esc(r.g||'')}</td><td>${r.v}</td><td><button class="ghost" data-bdel="${r.tb}:${r.id}" title="Удалить ошибочную запись">✕</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">В этом месяце пока ничего не записано.</div>'}`;
@@ -902,7 +908,7 @@ const views={
     const S=allSup(),ro=DRV.on&&DRV.role==='viewer',cnt={};for(const k in res.IG){const g=res.IG[k];cnt[g]=(cnt[g]||0)+1}
     const none=Object.keys(res.IG).filter(k=>res.IG[k]==='БЕЗ ГРУППЫ').length;
     return `<h2>Справочник поставщиков</h2><p class="sub">Одна карточка на поставщика: контакты, условия поставки, в какие магазины возит и какие товары его. Новые товары при загрузке закрепляются за поставщиком из окна подтверждения; перенести товар к другому поставщику можно здесь.</p>
-    ${ro?'':`<div class="row"><input type="text" id="dirNew" placeholder="Название нового поставщика" style="min-height:44px;border:2px solid var(--line);border-radius:12px;padding:0 12px;font:inherit;text-transform:uppercase"><button class="ghost" id="dirAdd">Добавить поставщика</button></div>`}
+    ${ro?'':`<div class="row"><input type="text" id="dirNew" placeholder="Название нового поставщика" style="min-width:320px;min-height:44px;border:2px solid var(--line);border-radius:12px;padding:0 12px;font:inherit;text-transform:uppercase"><button class="ghost" id="dirAdd">Добавить поставщика</button></div>`}
     ${none?`<p class="sub err">${none} товаров без поставщика — откройте «Без поставщика» внизу и распределите.</p>`:''}
     ${searchBar()}
     <div class="hlp">${S.concat(none?['БЕЗ ГРУППЫ']:[]).map(g=>{const s0=supOf(g)||{},st=s0.stores||[];return `<details class="hl1 dir" data-sup="${esc(g)}" data-its="" data-lvl="ok" data-today="${todayGroups([g]).length?1:0}" data-dir="${esc(g)}"><summary><b>${esc(g==='БЕЗ ГРУППЫ'?'Без поставщика':g)}</b><span class="z">${cnt[g]||0} товаров</span><span class="z">${esc(schedText(g))}</span>${s0.contact||s0.phone?`<span class="z">${esc([s0.contact,s0.phone].filter(Boolean).join(' · '))}</span>`:''}${st.length?`<span class="z">${st.length} магазинов</span>`:''}</summary><div class="dirb"></div></details>`}).join('')}</div>`;
@@ -915,7 +921,7 @@ const views={
     const todo=[];names.forEach(g=>R[g].L.filter(z=>z[0]==='bad').forEach(z=>todo.push([g,z[2]])));
     return `<h2>Помощник</h2><p class="sub">Что нужно загрузить, чтобы заказ был точным. Сначала — поставщики с заказом сегодня по графику, потом — у кого больше всего проблем.</p>
     <div class="kpi"><div class="${cnt('bad')?'hl':''}"><b>${cnt('bad')}</b><span>не хватает отчётов — заказ будет неверным</span></div><div><b>${cnt('warn')}</b><span>заказ будет неточным</span></div><div><b>${cnt('ok')}</b><span>готовы к заказу</span></div><div><b>${tg.length}</b><span>заказ сегодня по графику${tg.length?': '+esc(tg.filter(g=>R[g].lvl!=='ok').length+' не готовы'):''}</span></div></div>
-    ${DRV.on&&DRV.role==='admin'&&(()=>{let d=null;try{d=localStorage.getItem('zk-backup')}catch(e){}return !d||Math.round((today0()-pd(d))/DAY)>7})()?`<div class="today"><b>Резервной копии базы не было больше недели</b><span>Раз в неделю скачивайте копию: «Поставщики» → «История и обучение» → «Скачать резервную копию»</span></div>`:''}
+    ${DRV.on&&DRV.role==='admin'&&(()=>{let d=null;try{d=localStorage.getItem('zk-backup')}catch(e){}return !d||Math.round((today0()-pd(d))/DAY)>7})()?`<div class="today warn"><b>Резервной копии базы не было больше недели</b><span>Раз в неделю скачивайте копию: «Поставщики» → «История и обучение» → «Скачать резервную копию»</span></div>`:''}
     ${todo.length?`<h3>Загрузить в первую очередь</h3><ol class="todo">${todo.slice(0,12).map(([g,a])=>`<li><b>${esc(g)}</b> — ${esc(a)}</li>`).join('')}${todo.length>12?`<li>…и ещё ${todo.length-12}</li>`:''}</ol>`:'<div class="today"><b>Все поставщики обеспечены отчётами для заказа</b></div>'}
     <h3>По поставщикам</h3>${searchBar()}
     <div class="hlp">${S.map(g=>{const r=R[g];return `<details class="hl1 ${r.lvl}" data-sup="${esc(g)}" data-its="${itsAttr(G[g])}" data-lvl="${r.lvl}" data-today="${tg.includes(g)?1:0}" ${r.lvl!=='ok'&&(tg.includes(g)||r.lvl==='bad')?'open':''}><summary><b>${esc(g)}</b><span class="rdy ${r.lvl}">${r.lvl==='ok'?'✓ ':''}${RDY[r.lvl]}</span>${tg.includes(g)?'<span class="z">заказ сегодня</span>':''}<span class="z">${r.L.length?r.L.length+' '+(r.L.length===1?'замечание':r.L.length<5?'замечания':'замечаний'):'замечаний нет'}</span></summary>
@@ -939,12 +945,12 @@ const views={
     <h3>Чего нет на полке, хотя продаётся</h3>
     ${gaps.length?`<div class="scroll"><table class="stack"><thead><tr><th>Товар</th><th>Магазин</th><th>Продавал в день</th>${hasP?'<th>Теряем в день</th>':''}</tr></thead><tbody>${gaps.slice(0,15).map(x=>`<tr><td>${esc(x.it)}</td><td>${esc(short(x.s))}</td><td>${x.d.toFixed(1)}</td>${hasP?`<td>${x.val?money(x.val):'·'}</td>`:''}</tr>`).join('')}</tbody></table></div>${gaps.length>15?`<p class="sub">Показаны 15 самых продаваемых из ${gaps.length}. Полный список — в заказе по поставщику.</p>`:''}`:'<div class="empty">Пустых полок с продающимся товаром нет.</div>'}
     <h3>Проблемные поставщики</h3>
-    ${rat.length?`<div class="scroll"><table class="stack"><thead><tr><th>Поставщик</th><th>Привёз от заказа</th><th>Срок поставки</th><th>Чаще всего не довозит</th></tr></thead><tbody>${rat.slice(0,5).map(x=>`<tr><td>${esc(x.g)}</td><td class="${x.fill<0.9?'bad':''}">${Math.round(x.fill*100)}%</td><td>${x.avgDays!=null?fmt(x.avgDays)+' дн.'+(x.avgDays>x.lead+1?` <span class="err">(по графику ${x.lead})</span>`:''):'—'}</td><td class="wr">${esc(x.top.map(([n])=>n).join('; '))||'·'}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Рейтинг появится, когда программа увидит заказ и приход по нему. Заказ сохраняется, когда вы скачиваете его в Excel; приход — когда загружаете накладную.</div>'}
+    ${rat.length?`<div class="scroll"><table class="stack"><thead><tr><th>Поставщик</th><th>Привёз от заказа</th><th>Срок поставки</th><th>Чаще всего не довозит</th></tr></thead><tbody>${rat.slice(0,5).map(x=>`<tr><td>${esc(x.g)}</td><td class="${x.fill<0.9?'bad':''}">${Math.round(x.fill*100)}%</td><td>${x.avgDays!=null?fmt(x.avgDays)+' дн.'+(x.avgDays>x.lead+1?` <span class="err">(по графику ${x.lead})</span>`:''):'—'}</td><td class="wr">${esc(x.top.map(([n])=>n).join('; '))||'·'}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Рейтинг появится, когда программа увидит заказ и приход по нему. Заказ сохраняется кнопкой «Заказ отправлен поставщику» или при скачивании Excel; приход — когда загружаете накладную.</div>'}
     <h3>Уведомления в Telegram</h3><div id="tgBox" class="tgbox">${DRV.on?'Проверяю…':'Доступно после входа в общую базу.'}</div>`;
   },
   sup(){
     const D=deliveries(),R=supRating(D);
-    if(!FACTS.length)return `<h2>Контроль поставок</h2><div class="empty">Загрузите приходную накладную — программа сравнит её с заказом. Заказ запоминается, когда вы скачиваете его в Excel.</div>`;
+    if(!FACTS.length)return `<h2>Контроль поставок</h2><div class="empty">Загрузите приходную накладную — программа сравнит её с заказом. Заказ запоминается кнопкой «Заказ отправлен поставщику» или при скачивании Excel.</div>`;
     return `<h2>Контроль поставок</h2><p class="sub">Каждая накладная сравнивается с последним заказом того же поставщика (до 30 дней до прихода). «Привёз от заказа» — сколько заказанных штук пришло; лишнее сверх заказа не засчитывается.</p>
     ${R.length?`<h3>Рейтинг поставщиков</h3><div class="scroll"><table class="stack"><thead><tr><th>Поставщик</th><th>Поставок</th><th>Привёз от заказа</th><th>Срок факт / по графику</th><th>Чаще всего не довозит</th></tr></thead><tbody>${R.map(x=>`<tr><td>${esc(x.g)}</td><td>${x.n}</td><td class="${x.fill<0.9?'bad':'go'}">${Math.round(x.fill*100)}%</td><td>${x.avgDays!=null?fmt(x.avgDays):'—'} / ${x.lead} дн.</td><td class="wr">${esc(x.top.map(([n,c])=>n+(c>1?' ('+c+' раза)':'')).join('; '))||'·'}</td></tr>`).join('')}</tbody></table></div>`:''}
     <h3>Поставки</h3>
@@ -958,7 +964,7 @@ const views={
     const S=Object.keys(by).sort((a,b)=>by[b].reduce((s,x)=>s+(x.val||x.st),0)-by[a].reduce((s,x)=>s+(x.val||x.st),0));
     return `<h2>Залежавшийся товар</h2><p class="sub">Товар лежит в магазине, но там не продано ни одной штуки за последние недели (период указан), а в других магазинах он продаётся. Программа предлагает, куда его перебросить — туда, где запаса меньше всего дней, партиями от ${res.p.minTr} шт.</p>
     <div class="row"><button class="ghost" id="deadXl">Скачать список в Excel</button></div>
-    ${S.map(s=>`<h3>${esc(short(s))} · ${fmt(by[s].reduce((a,x)=>a+x.st,0))} шт${hasP?' · '+money(by[s].reduce((a,x)=>a+x.val,0)):''}</h3><div class="scroll"><table class="stack"><thead><tr><th>Товар</th><th>Остаток</th><th>Без продаж</th><th>Другие магазины продали</th>${hasP?'<th>Сумма</th>':''}<th>Куда перебросить</th></tr></thead><tbody>${by[s].map(x=>`<tr><td>${esc(x.it)}</td><td>${fmt(x.st)}</td><td>${x.win} дн.</td><td>${fmt(x.net)} шт</td>${hasP?`<td>${x.val?money(x.val):'·'}</td>`:''}<td class="wr">${x.to.length?x.to.map(([t,q])=>esc(short(t))+' — '+q+' шт').join('<br>'):'<span class="z">меньше '+res.p.minTr+' шт — оставить</span>'}</td></tr>`).join('')}</tbody></table></div>`).join('')}`;
+    <div class="hlp">${S.map((s,i)=>`<details class="hl1"${i===0?' open':''}><summary><b>${esc(short(s))}</b><span class="z">${by[s].length} позиций · ${fmt(by[s].reduce((a,x)=>a+x.st,0))} шт${hasP?' · '+money(by[s].reduce((a,x)=>a+x.val,0)):''}</span></summary><div class="scroll"><table class="stack"><thead><tr><th>Товар</th><th>Остаток</th><th>Без продаж</th><th>Другие магазины продали</th>${hasP?'<th>Сумма</th>':''}<th>Куда перебросить</th></tr></thead><tbody>${by[s].map(x=>`<tr><td>${esc(x.it)}</td><td>${fmt(x.st)}</td><td>${x.win} дн.</td><td>${fmt(x.net)} шт</td>${hasP?`<td>${x.val?money(x.val):'·'}</td>`:''}<td class="wr">${x.to.length?x.to.map(([t,q])=>esc(short(t))+' — '+q+' шт').join('<br>'):'<span class="z">меньше '+res.p.minTr+' шт — оставить</span>'}</td></tr>`).join('')}</tbody></table></div></details>`).join('')}</div>`;
   },
   order(){
     const all=$('view').dataset.all==='1',L=res.order.filter(x=>all||x.o),ndN=res.order.filter(x=>x.nd).length;
@@ -1054,7 +1060,7 @@ const views={
     return `<h2>${demo()?'Пример':'Поставщики'}</h2><p class="sub">Загрузка файлов только учит программу. Заказ считается, когда вы нажмёте кнопку у поставщика. Накладная распределяется сразу после загрузки. Задайте у поставщика график — дни заказа и срок поставки, — и программа будет напоминать, кому сегодня заказывать, и считать запас до следующего заказа по графику.</p>
     ${todayBlock(tg,WDN[wdOf(new Date())-1],ru(iso(new Date())))}
     ${names.length?searchBar():''}
-    ${names.length?`<div class="grp">${names.map(g=>{const x=G[g],rd=readiness(g,x);return `<div class="card" data-sup="${esc(g)}" data-its="${itsAttr(x)}" data-lvl="${rd.lvl}" data-today="${tg.includes(g)?1:0}"><b>${esc(g)}</b><a class="rdy ${rd.lvl}" data-help="${esc(g)}">${rd.lvl==='ok'?'✓ ':''}${RDY[rd.lvl]}${rd.lvl!=='ok'?' — '+esc(rd.L.filter(z=>z[0]===rd.lvl).map(z=>z[1].split(':')[0]).join(', ').toLowerCase()):''}</a><span>${x.items.size} товаров в 1С${x.cat?' · '+x.cat+' в справочнике':''} · ${x.per?`продажи ${ru(x.from)}–${ru(x.to)} (${x.per} ${x.per===1?'период':x.per<5?'периода':'периодов'})`:'продаж нет'}</span><span>${x.stock?'остатки на '+ru(x.stock):'остатков нет'}${x.ph?' · с фото '+x.ph+' из '+x.items.size:''} · ${x.acc!=null?'точность прогноза '+Math.round(x.acc*100)+'%':'точность появится со 2-го периода'}</span><span class="${supOf(g)&&supOf(g).days&&supOf(g).days.length?'ok':'z'}">${esc(schedText(g))}${(()=>{const s=supOf(g);if(!s||!s.days||!s.days.length)return '';const n=s.days.includes(wdOf(new Date()))?new Date():nextDay(s.days,today0());return ' · '+(s.days.includes(wdOf(new Date()))?'заказ сегодня':'следующий заказ '+WDN[wdOf(n)-1]+' '+ru(iso(n)))})()}</span><span class="cb"><button class="gb" data-gen="${esc(g)}">Сформировать заказ</button><button class="ghost" data-trg="${esc(g)}">Сформировать перемещение</button>${ro?'':`<button class="ghost" data-sch="${esc(g)}">График</button>`}</span>${ro?'':schForm(g)}</div>`}).join('')}</div>
+    ${names.length?`<div class="grp">${names.map(g=>{const x=G[g],rd=readiness(g,x);return `<div class="card" data-sup="${esc(g)}" data-its="${itsAttr(x)}" data-lvl="${rd.lvl}" data-today="${tg.includes(g)?1:0}"><b>${esc(g)}</b><a class="rdy ${rd.lvl}" data-help="${esc(g)}">${rd.lvl==='ok'?'✓ ':''}${RDY[rd.lvl]}${rd.lvl!=='ok'?' — '+esc(rd.L.filter(z=>z[0]===rd.lvl).map(z=>z[1].split(':')[0]).join(', ').toLowerCase()):''}</a><span>${x.items.size} товаров в 1С${x.cat?' · '+x.cat+' в справочнике':''} · ${x.per?`продажи ${ru(x.from)}–${ru(x.to)} (${x.per} ${x.per===1?'период':x.per<5?'периода':'периодов'})`:'продаж нет'}</span><span>${x.stock?'остатки на '+ru(x.stock):'остатков нет'}${x.ph?' · с фото '+x.ph+' из '+x.items.size:''} · ${x.acc!=null?'точность прогноза '+Math.round(x.acc*100)+'%':'точность появится со 2-го периода'}</span><span class="${supOf(g)&&supOf(g).days&&supOf(g).days.length?'ok':'z'}">${esc(schedText(g))}${(()=>{const s=supOf(g);if(!s||!s.days||!s.days.length)return '';const n=s.days.includes(wdOf(new Date()))?new Date():nextDay(s.days,today0());return ' · '+(s.days.includes(wdOf(new Date()))?'заказ сегодня':'следующий заказ '+WDN[wdOf(n)-1]+' '+ru(iso(n)))})()}</span><span class="cb"><button class="gb" data-gen="${esc(g)}">Сформировать заказ</button><button class="ghost" data-trg="${esc(g)}">Перемещение</button>${ro?'':`<button class="ghost" data-sch="${esc(g)}">График</button>`}</span>${ro?'':schForm(g)}</div>`}).join('')}</div>
     ${names.length?`<div class="gen">${names.length>1?'<button class="ghost" data-gen="*">Заказ по всем поставщикам</button>':''}<button class="ghost" data-trg="*">Перемещения по всем поставщикам</button></div>`:''}`:'<div class="empty">Пока нет данных. Загрузите отчёты остатков и продаж — программа начнёт учиться.</div>'}
     <details class="memd"><summary>История и обучение</summary>${views.mem()}</details>`;
   },
@@ -1081,7 +1087,7 @@ function show(){
   const allow=mode==='learn'?['sum',...(DRV.on&&DRV.role==='admin'?['boss']:[]),'help','learn','dir','sup','dead','match','mul']:mode==='fact'?['fact']:mode==='trm'?[...(res.rcd.length?['rc']:[]),'tr','cov']:['order','dist',...(res.rcd.length?['rc']:[]),'tr','cov',...(res.facts.length?['fact']:[])];
   if(!allow.includes(tab))tab=allow[0];
   document.querySelectorAll('[role=tab]').forEach(b=>b.hidden=!allow.includes(b.dataset.t));
-  $('xl').hidden=mode==='learn';$('sent').hidden=mode!=='rep'||demo();$('sent').textContent=GEN&&GEN.sentAt?'✓ Заказ в истории':'Заказ отправлен поставщику';$('sent').disabled=!!(GEN&&GEN.sentAt)||(DRV.on&&DRV.role==='viewer');$('trDone').hidden=mode!=='trm'||demo()||!DRV.on;$('trDone').textContent=GEN&&GEN.doneAt?'✓ Записано в работу':'Перемещение выполнено';$('trDone').disabled=!!(GEN&&GEN.doneAt)||(DRV.on&&DRV.role==='viewer')||!(res.trs.length||res.rcd.length);$('closeRep').hidden=mode==='learn';
+  $('xl').hidden=mode==='learn';$('sent').hidden=mode!=='rep'||demo();$('sent').textContent=GEN&&GEN.sentAt?'✓ В истории':'Заказ отправлен';$('sent').title='Отметить, что заказ отправлен поставщику: он попадёт в историю и в работу сотрудника';$('sent').disabled=!!(GEN&&GEN.sentAt)||(DRV.on&&DRV.role==='viewer');$('trDone').hidden=mode!=='trm'||demo()||!DRV.on;$('trDone').textContent=GEN&&GEN.doneAt?'✓ Записано в работу':'Перемещение выполнено';$('trDone').disabled=!!(GEN&&GEN.doneAt)||(DRV.on&&DRV.role==='viewer')||!(res.trs.length||res.rcd.length);$('closeRep').hidden=mode==='learn';
   $('kpiSec').hidden=mode==='learn';$('parSec').hidden=mode==='learn';
   if(mode!=='learn'){const t=new Date(GEN.at);$('repHead').innerHTML=`<b>${mode==='fact'?'Распределение прихода':mode==='trm'?'Перемещения между магазинами':'Заказ'}</b><span>${mode==='fact'?esc([...new Set(res.facts.map(F=>F.sup).filter(Boolean))].join(', ')):'Поставщики: '+esc(GEN.groups.join(', '))} · сформирован ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}</span>`}
   document.querySelectorAll('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
