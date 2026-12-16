@@ -807,6 +807,7 @@ const views={
     const todo=[];names.forEach(g=>R[g].L.filter(z=>z[0]==='bad').forEach(z=>todo.push([g,z[2]])));
     return `<h2>Помощник</h2><p class="sub">Что нужно загрузить, чтобы заказ был точным. Сначала — поставщики с заказом сегодня по графику, потом — у кого больше всего проблем.</p>
     <div class="kpi"><div class="${cnt('bad')?'hl':''}"><b>${cnt('bad')}</b><span>не хватает отчётов — заказ будет неверным</span></div><div><b>${cnt('warn')}</b><span>заказ будет неточным</span></div><div><b>${cnt('ok')}</b><span>готовы к заказу</span></div><div><b>${tg.length}</b><span>заказ сегодня по графику${tg.length?': '+esc(tg.filter(g=>R[g].lvl!=='ok').length+' не готовы'):''}</span></div></div>
+    ${DRV.on&&DRV.role==='admin'&&(()=>{let d=null;try{d=localStorage.getItem('zk-backup')}catch(e){}return !d||Math.round((today0()-pd(d))/DAY)>7})()?`<div class="today"><b>Резервной копии базы не было больше недели</b><span>Раз в неделю скачивайте копию: «Поставщики» → «История и обучение» → «Скачать резервную копию»</span></div>`:''}
     ${todo.length?`<h3>Загрузить в первую очередь</h3><ol class="todo">${todo.slice(0,12).map(([g,a])=>`<li><b>${esc(g)}</b> — ${esc(a)}</li>`).join('')}${todo.length>12?`<li>…и ещё ${todo.length-12}</li>`:''}</ol>`:'<div class="today"><b>Все поставщики обеспечены отчётами для заказа</b></div>'}
     <h3>По поставщикам</h3>${searchBar()}
     <div class="hlp">${S.map(g=>{const r=R[g];return `<details class="hl1 ${r.lvl}" data-sup="${esc(g)}" data-its="${itsAttr(G[g])}" data-lvl="${r.lvl}" data-today="${tg.includes(g)?1:0}" ${r.lvl!=='ok'&&(tg.includes(g)||r.lvl==='bad')?'open':''}><summary><b>${esc(g)}</b><span class="rdy ${r.lvl}">${r.lvl==='ok'?'✓ ':''}${RDY[r.lvl]}</span>${tg.includes(g)?'<span class="z">заказ сегодня</span>':''}<span class="z">${r.L.length?r.L.length+' '+(r.L.length===1?'замечание':r.L.length<5?'замечания':'замечаний'):'замечаний нет'}</span></summary>
@@ -953,6 +954,7 @@ const views={
     const P0=DB.periods.slice().sort((a,b)=>a.from<b.from?1:-1);
     return `<h3>Память программы</h3><p class="sub">${DRV.on?`Всё хранится в общей базе команды: отчёты, накладные, кратности и последний заказ. При каждом открытии программа собирает память из отчётов в базе, поэтому у Анны, Яны и у вас одинаковые данные. Удалить период — значит удалить его отчёт из базы.`:'Здесь всё, что программа знает: периоды продаж, последние остатки, кратности и чему она научилась. Память хранится в этом браузере. Чтобы не потерять её и перенести на другой компьютер, сохраняйте базу в файл после каждой загрузки продаж.'}</p>
     ${DRV.on?'':'<div class="row"><button id="bSave2">Сохранить базу в файл</button><label class="btn"><input type="file" id="fBase" accept=".json">Загрузить базу из файла</label><button class="ghost" id="bWipe">Очистить память</button></div>'}
+    ${DRV.on?`<h3>Резервная копия</h3><p class="sub">Один файл со всей базой закупа: все отчёты (и из архива), накладные, кратности, графики, справочники, история заказов и обучение. Храните его у себя — на компьютере или на Google Диске. Если с базой что-то случится, по этому файлу всё восстанавливается. ${(()=>{let d=null;try{d=localStorage.getItem('zk-backup')}catch(e){}return d?'Последняя копия с этого компьютера: '+ru(d)+'.':'С этого компьютера копию ещё не делали.'})()}</p><div class="row"><button class="ghost" id="bkp">Скачать резервную копию</button></div>`:''}
     ${DRV.on&&DRV.arch&&DRV.arch.length?`<h3>Архив</h3><p class="sub">В работе по каждому поставщику — последние ${KEEP_SALES} отчёта продаж и ${KEEP_STOCK} отчёт остатков, старые уходят в архив автоматически: программа их не загружает и открывается быстро. Файлы в архиве хранятся; чему программа научилась на них (поправки по магазинам, точность) — сохранено${DRV.learned&&DRV.learned.upto?' по '+ru(DRV.learned.upto):''}. В архиве ${DRV.arch.length} отчётов: ${esc([...new Set(DRV.arch.map(f=>grpOf(f.name)))].join(', '))}.</p><details><summary>Список</summary><div class="scroll"><table class="stack"><thead><tr><th>Отчёт</th><th>В архиве с</th></tr></thead><tbody>${DRV.arch.slice().sort((a,b)=>a.name.localeCompare(b.name,'ru')).map(f=>`<tr><td>${esc(f.name)}</td><td>${f.archived_at?ru(String(f.archived_at).slice(0,10)):'·'}</td></tr>`).join('')}</tbody></table></div></details>`:''}
     <h3>Периоды продаж</h3>
     ${P0.length?`<div class="scroll"><table class="stack"><thead><tr><th>Период</th><th>Дней</th><th>Товаров</th><th>Продано, шт</th><th>Файл</th><th></th></tr></thead><tbody>
@@ -998,6 +1000,20 @@ function show(){
     dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}say('✓ График '+g+' сохранён','ok');run();
   });
   on('sent',async()=>{if(!res.order.some(x=>x.o)){say('Заказ пустой — сохранять нечего','err');return}const items={};res.order.forEach(x=>{if(x.o)items[x.k]=x.o});DB.lastOrder={date:iso(new Date()),items};dbPut();await saveOrders()});
+  on('bkp',async()=>{
+    const b=$('bkp');b.disabled=true;
+    try{
+      const out={app:'Закуп theMart',made:new Date().toISOString(),by:DRV.user};
+      say('Собираю резервную копию…');
+      const {data:meta,error}=await DRV.sb.from('zakup_reports').select('id,name,kind,created_at,archived,archived_at,storage_path').order('created_at');if(error)throw error;
+      const rep=[];for(let i=0;i<meta.length;i+=5){say(`Собираю резервную копию: отчёты ${Math.min(i+5,meta.length)} из ${meta.length}`);const {data,error:e}=await DRV.sb.from('zakup_reports').select('id,parsed').in('id',meta.slice(i,i+5).map(m=>m.id));if(e)throw e;rep.push(...data)}
+      const P=Object.fromEntries(rep.map(r=>[r.id,r.parsed]));out.reports=meta.map(m=>({...m,parsed:P[m.id]}));
+      for(const t of ['zakup_settings','zakup_products','zakup_orders','zakup_team']){const {data,error:e}=await DRV.sb.from(t).select('*');if(e)throw e;out[t]=data}
+      const d=iso(new Date());await saveFile(`Резервная копия закупа ${d}.json`,new TextEncoder().encode(JSON.stringify(out)));
+      try{localStorage.setItem('zk-backup',d)}catch(e){}
+      say(`✓ Резервная копия скачана: ${meta.length} отчётов, ${out.zakup_products.length} товаров справочников, ${out.zakup_orders.length} заказов`,'ok');show();
+    }catch(e){say('Резервная копия: '+driveMsg(e),'err')}finally{b.disabled=false}
+  });
   on('deadXl',()=>{const L=deadStock();const a=[['Магазин','Товар','Остаток','Без продаж, дн.','Другие магазины продали','Сумма','Куда перебросить'],...L.map(x=>[short(x.s),x.it,x.st,x.win,x.net,x.val?Math.round(x.val):'',x.to.map(([t,q])=>short(t)+' — '+q).join('; ')])];const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=[{wch:16},{wch:44},{wch:9},{wch:10},{wch:12},{wch:12},{wch:40}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Залежавшийся товар');saveFile(`Залежавшийся товар ${stamp()}.xlsx`,XLSX.write(wb,{bookType:'xlsx',type:'array'}))});
   if($('tgBox')&&DRV.on)tgLoad();
   {const q=$('supQ');if(q){q.oninput=()=>{SQ=q.value;supSearch()};$('supF').onchange=e=>{SF=e.target.value;supSearch()};supSearch()}}
