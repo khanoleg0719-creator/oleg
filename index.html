@@ -167,7 +167,10 @@ td.pc+td,th.pc+th{text-align:left;white-space:normal;min-width:220px}
 .fblk{border:2px solid var(--line);border-radius:14px;padding:14px 16px;margin:0 0 18px;background:var(--card)}
 .fhd{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:flex-start;margin:0 0 10px}.fhd b{display:block;font-size:17px}.fhd span{font-size:14px;color:var(--mute)}
 .today{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:14px 18px;margin:0 0 16px;border-radius:14px;background:light-dark(#e9f7f0,#0d2d20);border:2px solid var(--em)}
-.today b{font-size:17px}.today span{color:var(--mute)}
+.today b{font-size:17px}
+.tdy{display:grid;gap:8px}.tdy>b{margin-bottom:2px}
+.tg1{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:10px 12px;border-radius:10px;background:var(--card)}
+.tg1 b{min-width:110px}.tg1 span{font-size:14px;color:var(--mute)}.tg1 span.err{color:#c0172b}.tg1 span.ok{color:var(--emd)}.tg1 button{margin-left:auto}.today span{color:var(--mute)}
 .today button{background:var(--em);border-color:var(--em);color:#fff}
 .card .cb{display:flex;gap:8px;flex-wrap:wrap}
 .sch[hidden]{display:none}
@@ -627,6 +630,16 @@ function normLine(){
   if(!G.length||G.every(([,n])=>!n.own))return `Норма запаса — ${res.T} дн. продаж на магазин (поставка ${res.p.lead} + цикл ${res.p.cycle} + страховой ${res.p.safe}).`;
   return 'Норма запаса по графику поставщика: '+G.map(([g,n])=>`${esc(g)} — ${n.T} дн. (поставка ${n.lead} + ${n.per?'заказ на '+n.cycle:'до следующего заказа '+n.cycle} + страховой ${n.safe})`).join('; ')+'.';
 }
+function stockDateOf(g){
+  // дата остатков поставщика — по его товарам
+  const D=(res.V.stock&&res.V.stock.dates)||{};let last=null;for(const k in res.IG)if(res.IG[k]===g&&D[k]&&(!last||D[k]>last))last=D[k];return last;
+}
+function todayBlock(tg,wd,dt){
+  if(!tg.length)return '';
+  return `<div class="today tdy"><b>Сегодня${wd?', '+wd+' '+dt:''}: заказ по графику — ${tg.length} ${tg.length===1?'поставщик':tg.length<5?'поставщика':'поставщиков'}</b>
+  ${tg.map(g=>{const d=stockDateOf(g),old=d?Math.round((today0()-pd(d))/DAY):null;
+    return `<div class="tg1"><b>${esc(g)}</b><span class="${d&&old<=2?'ok':'err'}">${d?'остатки на '+ru(d)+(old>2?` — ${old} дн. назад, загрузите свежие`:old?` (${old} дн. назад)`:' — сегодня'):'остатков нет — загрузите'}</span><span>${esc(schedText(g))}</span><button data-gen="${esc(g)}">Сформировать заказ ${esc(g)}</button></div>`}).join('')}</div>`;
+}
 /* ---------- аналитика: поставки, залежавшийся товар, упущенные продажи ---------- */
 function grpOfFact(f){const c={};f.p.items.forEach(x=>{const k=key(x.it),pk=PK(k);const g=(pk&&pk.grp)||res.IG[k];if(g)c[g]=(c[g]||0)+1});return Object.keys(c).sort((a,b)=>c[b]-c[a])[0]||null}
 function deliveries(){
@@ -689,12 +702,13 @@ const views={
     const pk=Object.keys(r.SK),priced=pk.filter(k=>priceOf(k)).length,hasP=priced>0;
     const sum=(L,f)=>L.reduce((a,x)=>a+f(x),0);
     const lostD=sum(gaps,x=>x.d),lostV=sum(gaps,x=>x.val),overQ=sum(over,x=>x.ex),overV=sum(over,x=>x.val),deadQ=sum(dead,x=>x.st),deadV=sum(dead,x=>x.val);
-    const D=r.V.stock?(()=>{const A=Object.values(r.V.stock.dates||{});return A.length?A.reduce((x,y)=>y<x?y:x):r.V.stock.date})():null;
+    const A=r.V.stock?Object.values(r.V.stock.dates||{}):[],D=A.length?A.reduce((x,y)=>y>x?y:x):(r.V.stock&&r.V.stock.date),D0=A.length?A.reduce((x,y)=>y<x?y:x):D;
     const old=D&&Math.round((today0()-pd(D))/DAY);
+    const stale=names.filter(g=>{const d=stockDateOf(g);return d&&Math.round((today0()-pd(d))/DAY)>2});
     const card=(b,t,sub)=>`<div><b>${b}</b><span>${t}</span>${sub?`<span class="z">${sub}</span>`:''}</div>`;
     const wd=WDN[wdOf(new Date())-1],dt=ru(iso(new Date()));
-    return `<h2>Сводка по отделу</h2><p class="sub">${demo()?'Сейчас показан пример. ':''}Остатки ${D?'на '+ru(D)+(old>2?` — <span class="err">${old} дн. назад, загрузите свежие</span>`:''):'не загружены'}.${hasP?` Суммы — по закупочным ценам из накладных (цена известна для ${priced} из ${pk.length} товаров).`:' Суммы появятся, когда загрузите приходные накладные с ценами.'}</p>
-    <div class="today">${tg.length?`<b>Сегодня, ${wd} ${dt}: заказ у ${tg.map(esc).join(', ')}</b><button data-gen="${esc(tg.join('|'))}" data-multi="1">Сформировать заказ по сегодняшним</button>`:`<b>Сегодня, ${wd} ${dt}: по графику заказов нет</b><span>${Object.keys(DB.sup||{}).length?'':'График задаётся на вкладке «Поставщики» кнопкой «График».'}</span>`}</div>
+    return `<h2>Сводка по отделу</h2><p class="sub">${demo()?'Сейчас показан пример. ':''}Остатки ${D?'на '+ru(D)+(old>2?` — <span class="err">${old} дн. назад, загрузите свежие</span>`:''):'не загружены'}${D&&stale.length&&old<=2?` · <span class="err">устарели у ${stale.length} ${stale.length===1?'поставщика':'поставщиков'}: ${esc(stale.slice(0,6).join(', '))}${stale.length>6?'…':''}</span>`:''}.${hasP?` Суммы — по закупочным ценам из накладных (цена известна для ${priced} из ${pk.length} товаров).`:' Суммы появятся, когда загрузите приходные накладные с ценами.'}</p>
+    ${tg.length?todayBlock(tg,wd,dt):`<div class="today"><b>Сегодня, ${wd} ${dt}: по графику заказов нет</b><span>${Object.keys(DB.sup||{}).length?'':'График задаётся на вкладке «Поставщики» кнопкой «График».'}</span></div>`}
     <div class="kpi">${card(fmt(lostD)+' шт/день',`упущенные продажи: ${gaps.length} раз товар продаётся, а на полке ноль`,hasP?'≈ '+money(lostV)+' в день':'')}${card(fmt(overQ)+' шт','излишки сверх '+r.p.max+' дн. запаса',hasP?'≈ '+money(overV):'')}${card(fmt(deadQ)+' шт',`залежавшийся товар: ${dead.length} позиций в магазинах`,hasP?'≈ '+money(deadV):'')}${card(rat.length?Math.round(rat.reduce((a,x)=>a+x.ok,0)/Math.max(1,rat.reduce((a,x)=>a+x.ordered,0))*100)+'%':'—','поставщики привезли от заказанного',rat.length?`по ${rat.reduce((a,x)=>a+x.n,0)} поставкам`:'появится после первой накладной на сохранённый заказ')}</div>
     <h3>Чего нет на полке, хотя продаётся</h3>
     ${gaps.length?`<div class="scroll"><table class="stack"><thead><tr><th>Товар</th><th>Магазин</th><th>Продавал в день</th>${hasP?'<th>Теряем в день</th>':''}</tr></thead><tbody>${gaps.slice(0,15).map(x=>`<tr><td>${esc(x.it)}</td><td>${esc(short(x.s))}</td><td>${x.d.toFixed(1)}</td>${hasP?`<td>${x.val?money(x.val):'·'}</td>`:''}</tr>`).join('')}</tbody></table></div>${gaps.length>15?`<p class="sub">Показаны 15 самых продаваемых из ${gaps.length}. Полный список — в заказе по поставщику.</p>`:''}`:'<div class="empty">Пустых полок с продающимся товаром нет.</div>'}
@@ -801,7 +815,7 @@ const views={
     const tg=todayGroups(names),ro=DRV.on&&DRV.role==='viewer';
     const schForm=g=>{const s=supOf(g)||{};return `<div class="sch" data-schf="${esc(g)}" hidden><div class="wd">${WDN.map((n,i)=>`<label><input type="checkbox" value="${i+1}" ${(s.days||[]).includes(i+1)?'checked':''}>${n}</label>`).join('')}</div><label>Привозят через, дней<input type="number" min="0" data-f="lead" value="${s.lead??''}" placeholder="${res.p.lead}"></label><label>Заказ на, дней продаж<input type="number" min="1" data-f="period" value="${s.period??''}" placeholder="${s.days&&s.days.length?'до след. заказа':res.p.cycle}"><span class="z">Пусто — до следующего дня заказа по графику</span></label><label>Страховой запас, дней<input type="number" min="0" data-f="safe" value="${s.safe??''}" placeholder="${res.p.safe}"></label><button data-schsave="${esc(g)}">Сохранить график</button></div>`};
     return `<h2>${demo()?'Пример':'Поставщики'}</h2><p class="sub">Загрузка файлов только учит программу. Заказ считается, когда вы нажмёте кнопку у поставщика. Накладная распределяется сразу после загрузки. Задайте у поставщика график — дни заказа и срок поставки, — и программа будет напоминать, кому сегодня заказывать, и считать запас до следующего заказа по графику.</p>
-    ${tg.length?`<div class="today"><b>Сегодня заказ: ${tg.map(esc).join(', ')}</b><button data-gen="${esc(tg.join('|'))}" data-multi="1">Сформировать заказ по сегодняшним</button></div>`:''}
+    ${todayBlock(tg,WDN[wdOf(new Date())-1],ru(iso(new Date())))}
     ${names.length?`<div class="grp">${names.map(g=>{const x=G[g];return `<div class="card"><b>${esc(g)}</b><span>${x.items.size} товаров в 1С${x.cat?' · '+x.cat+' в справочнике':''} · ${x.per?`продажи ${ru(x.from)}–${ru(x.to)} (${x.per} ${x.per===1?'период':x.per<5?'периода':'периодов'})`:'продаж нет'}</span><span>${x.stock?'остатки на '+ru(x.stock):'остатков нет'}${x.ph?' · с фото '+x.ph+' из '+x.items.size:''} · ${x.acc!=null?'точность прогноза '+Math.round(x.acc*100)+'%':'точность появится со 2-го периода'}</span><span class="${supOf(g)&&supOf(g).days&&supOf(g).days.length?'ok':'z'}">${esc(schedText(g))}${(()=>{const s=supOf(g);if(!s||!s.days||!s.days.length)return '';const n=s.days.includes(wdOf(new Date()))?new Date():nextDay(s.days,today0());return ' · '+(s.days.includes(wdOf(new Date()))?'заказ сегодня':'следующий заказ '+WDN[wdOf(n)-1]+' '+ru(iso(n)))})()}</span><span class="cb"><button class="gb" data-gen="${esc(g)}">Сформировать заказ</button><button class="ghost" data-trg="${esc(g)}">Сформировать перемещение</button>${ro?'':`<button class="ghost" data-sch="${esc(g)}">График</button>`}</span>${ro?'':schForm(g)}</div>`}).join('')}</div>
     ${names.length?`<div class="gen">${names.length>1?'<button class="ghost" data-gen="*">Заказ по всем поставщикам</button>':''}<button class="ghost" data-trg="*">Перемещения по всем поставщикам</button></div>`:''}`:'<div class="empty">Пока нет данных. Загрузите отчёты остатков и продаж — программа начнёт учиться.</div>'}
     <details class="memd"><summary>История и обучение</summary>${views.mem()}</details>`;
