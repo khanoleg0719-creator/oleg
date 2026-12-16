@@ -211,6 +211,7 @@ tr.route td{background:var(--card);font-weight:600;text-align:left}
   <button class="ghost" id="closeRep" hidden>← К поставщикам</button>
   <button role="tab" data-t="order">Заказ поставщику</button>
   <button role="tab" data-t="dist">Распределение заказа</button>
+  <button role="tab" data-t="rc">Со склада</button>
   <button role="tab" data-t="fact">Приход по факту</button>
   <button role="tab" data-t="tr">Перемещения</button>
   <button role="tab" data-t="cov">Запас по магазинам</button>
@@ -529,7 +530,7 @@ function alloc(total,st,d,shops,m){
   return g;
 }
 function calc(){
-  const p=P();if(GEN&&GEN.trOnly)p.tr=true;const T=p.lead+p.cycle+p.safe,V=view();
+  const p=P();if(GEN&&GEN.trOnly){p.tr=true;p.useRC=true}const T=p.lead+p.cycle+p.safe,V=view();
   const R=rates(V.periods,p.hl,DB.corr);
   const stStores=V.stock?V.stock.stores:[],stData=V.stock?V.stock.data:{};
   const rcs=stStores.filter(isRC),shops=stStores.filter(s=>!isRC(s));
@@ -547,7 +548,7 @@ function calc(){
   const SHC={};const shopsOf=g=>SHC[g]||(SHC[g]=SG[g]&&SG[g].size?shops.filter(x=>SG[g].has(x)):shops);
   const items=Object.keys(names).filter(k=>!GEN||!GEN.groups||GEN.groups.includes(IG[k])).sort((a,b)=>names[a].localeCompare(names[b],'ru'));
   const NORM={};const Tof=g=>NORM[g]||(NORM[g]=normOf(g,p));
-  const order=[],dist=[],trs=[],cov={},stEff={},rate={};
+  const order=[],dist=[],trs=[],rcd=[],cov={},stEff={},rate={};
   shops.forEach(s=>cov[s]={d:0,st:0,zero:0,dead:0});
   for(const k of items){
     const it=names[k],S=SK[k]||{},r=R[k]||{},T=Tof(IG[k]).T,sh=shopsOf(IG[k]);
@@ -561,6 +562,18 @@ function calc(){
     }
     const need0=Object.values(need).reduce((a,b)=>a+b,0);
     const se={...st};
+    const m=DB.mult[k]||{},pm=(PK(k)&&PK(k).mult)||0,mo=m.o||pm||p.mult,md=m.d||mo;
+    // 1) сначала склад: нехватку магазинов закрываем со склада, той же кратностью, что и распределение
+    let rcLeft=rc;const rcg={};
+    if(rcLeft>0&&need0>0){
+      for(const s of sh.filter(x=>need[x]>0).sort((a,b)=>st[a]/d[a]-st[b]/d[b])){
+        if(rcLeft<=0)break;
+        let q=Math.ceil(need[s]/md)*md;if(q>rcLeft)q=Math.floor(rcLeft/md)*md;if(q<=0)q=Math.min(rcLeft,need[s]);
+        rcg[s]=q;need[s]=Math.max(0,need[s]-q);se[s]+=q;rcLeft-=q;
+      }
+      if(Object.keys(rcg).length)rcd.push({k,it,give:rcg,rc});
+    }
+    // 2) потом перемещения между магазинами — только то, что склад не закрыл
     if(p.tr){
       for(const s of sh.slice().sort((a,b)=>need[b]-need[a])){
         while(need[s]>=p.minTr){
@@ -573,10 +586,9 @@ function calc(){
     }
     stEff[k]=se;rate[k]=d;
     const rem=Object.values(need).reduce((a,b)=>a+b,0);
-    const m=DB.mult[k]||{},pm=(PK(k)&&PK(k).mult)||0,mo=m.o||pm||p.mult,md=m.d||mo;
-    const fromRC=Math.min(rc,rem);let toOrder=rem-fromRC,o=0;
+    const fromRC=rc-rcLeft;let toOrder=rem,o=0;
     if(toOrder>0){o=p.round==='up'?Math.ceil(toOrder/mo)*mo:Math.round(toOrder/mo)*mo;if(o===0&&net===0)o=mo}
-    if(o||fromRC)dist.push({it,give:alloc(fromRC+o,se,d,sh,md)});
+    if(o)dist.push({it,give:alloc(o,se,d,sh,md)});
     order.push({k,it,nd:NODATA.has(k),netD,net,rc,fromRC,days:netD?(net+rc)/netD:Infinity,need0,rem,o,mo,md,T});
   }
   const facts=[],carry={};
@@ -596,7 +608,7 @@ function calc(){
     facts.push({name:F0.name,...F0.p,grp:fg,om,omDate:om?String(om.created_at).slice(0,10):(DB.lastOrder&&DB.lastOrder.date),hasOrd:!!(om||DB.lastOrder),rows});
   }
   const fact=facts[0]||null;
-  return{p,T,shops,shopsOf,SG,order,dist,trs,cov,fact,facts,V,IG,NORM,rate,SK,rcs,names};
+  return{p,T,shops,shopsOf,SG,order,dist,trs,rcd,cov,fact,facts,V,IG,NORM,rate,SK,rcs,names};
 }
 
 /* ---------- вывод ---------- */
@@ -617,7 +629,7 @@ function kpi(){
   const zero=Object.values(r.cov).reduce((a,c)=>a+c.zero,0),dead=Object.values(r.cov).reduce((a,c)=>a+c.dead,0);
   const f=r.facts.reduce((a,F)=>a+F.rows.reduce((b,x)=>b+x.q,0),0),fn=r.facts.reduce((a,F)=>a+F.rows.length,0);
   if(GEN&&GEN.trOnly){const it=new Set(r.trs.map(t=>t.it)).size,from=new Set(r.trs.map(t=>t.from)).size;
-    $('kpi').innerHTML=[['hl',fmt(tq)+' шт',`перемещения · ${routes} маршрутов`],['',String(it),`товаров перемещается · из ${from} магазинов`],['',dd?fmt(st/dd)+' дн.':'—',`запас сети: ${fmt(st)} шт при ${fmt(dd)} шт/день`],['',String(zero),`товар продаётся, а в магазине ноль · ${fmt(dead)} шт лежат без продаж`]].map(([c,b,s])=>`<div class="${c}"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');return}
+    const rq=r.rcd.reduce((a,x)=>a+Object.values(x.give).reduce((b,c)=>b+c,0),0);$('kpi').innerHTML=[['hl',fmt(rq)+' шт',`со склада по магазинам · ${r.rcd.length} позиций`],['',fmt(tq)+' шт',`между магазинами · ${routes} маршрутов, ${it} товаров`],['',dd?fmt(st/dd)+' дн.':'—',`запас сети: ${fmt(st)} шт при ${fmt(dd)} шт/день`],['',String(zero),`товар продаётся, а в магазине ноль · ${fmt(dead)} шт лежат без продаж`]].map(([c,b,s])=>`<div class="${c}"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');return}
   $('kpi').innerHTML=[
     ['hl',fmt(o)+' шт',`заказ поставщику · ${oi} позиций`],
     r.facts.length?['',fmt(f)+' шт',`приход по факту · ${r.facts.length>1?r.facts.length+' накладных, ':''}${fn} позиций распределено`]:['',fmt(tq)+' шт',`перемещения · ${routes} маршрутов`],
@@ -737,9 +749,9 @@ const views={
   order(){
     const all=$('view').dataset.all==='1',L=res.order.filter(x=>all||x.o),ndN=res.order.filter(x=>x.nd).length;
     const hasRC=res.order.some(x=>x.rc>0),hasPh=L.some(x=>PK(x.k)&&PK(x.k).url);
-    return `<h2>Заказ поставщику</h2>${Math.max(res.T,...res.order.map(x=>x.T||0))>45&&!Object.values(res.NORM||{}).some(n=>n.own)?`<p class="sub err">Норма запаса ${res.T} дн. — это срок поставки ${res.p.lead} + заказ раз в ${res.p.cycle} + страховой ${res.p.safe}. Для поставщика с поставкой раз в несколько дней это много: проверьте настройки выше.</p>`:''}<p class="sub">${normLine()}${hasRC?' Остаток на РЦ сначала закрывает нехватку, заказывается только то, чего не хватает и на РЦ.':''} Кратность можно вписать прямо в таблице: заказ пересчитается сразу, а значение сохранится в память. Пустое поле — кратность по умолчанию (${res.p.mult}). ${res.p.tr?'Сначала учтены перемещения между магазинами.':''}</p>
-    <div class="scroll"><table class="stack"><thead><tr>${hasPh?'<th class="pc">Фото</th>':''}<th>Товар</th><th>Продажи/день</th><th>В магазинах</th>${hasRC?'<th>На РЦ</th>':''}<th>Дней запаса${hasRC?' с РЦ':''}</th><th>Не хватает в магазинах</th><th>${res.p.tr?'После перемещений':'Без перемещений'}</th>${hasRC?'<th>Покроет РЦ</th>':''}<th>Кратность</th><th>Заказ, шт</th></tr></thead><tbody>
-    ${L.map(x=>`<tr>${hasPh?`<td class="pc">${imgCell(x.k)}</td>`:''}<td>${esc(x.it)}${x.nd?' <span class="z">· нет в отчётах 1С</span>':''}</td><td>${x.netD.toFixed(1)}</td><td>${fmt(x.net)}</td>${hasRC?`<td>${x.rc?fmt(x.rc):'·'}</td>`:''}<td>${isFinite(x.days)?fmt(x.days):'—'}</td><td>${fmt(x.need0)}</td><td>${fmt(x.rem)}</td>${hasRC?`<td class="${x.fromRC?'':'z'}">${x.fromRC?fmt(x.fromRC):'·'}</td>`:''}<td>${multInput(x.k,'o',(PK(x.k)&&PK(x.k).mult)||res.p.mult)}</td><td class="${x.o?'go':'z'}" data-oq="${esc(x.k)}">${fmt(x.o)}</td></tr>`).join('')||'<tr><td colspan="11">Заказывать нечего — запаса хватает.</td></tr>'}
+    return `<h2>Заказ поставщику</h2>${Math.max(res.T,...res.order.map(x=>x.T||0))>45&&!Object.values(res.NORM||{}).some(n=>n.own)?`<p class="sub err">Норма запаса ${res.T} дн. — это срок поставки ${res.p.lead} + заказ раз в ${res.p.cycle} + страховой ${res.p.safe}. Для поставщика с поставкой раз в несколько дней это много: проверьте настройки выше.</p>`:''}<p class="sub">${normLine()}${hasRC?' Сначала нехватку закрывает склад (см. вкладку «Со склада»), потом перемещения между магазинами; заказывается только то, что осталось.':''} Кратность можно вписать прямо в таблице: заказ пересчитается сразу, а значение сохранится в память. Пустое поле — кратность по умолчанию (${res.p.mult}). ${res.p.tr?'Сначала учтены перемещения между магазинами.':''}</p>
+    <div class="scroll"><table class="stack"><thead><tr>${hasPh?'<th class="pc">Фото</th>':''}<th>Товар</th><th>Продажи/день</th><th>В магазинах</th>${hasRC?'<th>На РЦ</th>':''}<th>Дней запаса${hasRC?' с РЦ':''}</th><th>Не хватает в магазинах</th>${hasRC?'<th>Закроет склад</th>':''}<th>${res.p.tr?'Осталось после перемещений':'Осталось'}</th><th>Кратность</th><th>Заказ, шт</th></tr></thead><tbody>
+    ${L.map(x=>`<tr>${hasPh?`<td class="pc">${imgCell(x.k)}</td>`:''}<td>${esc(x.it)}${x.nd?' <span class="z">· нет в отчётах 1С</span>':''}</td><td>${x.netD.toFixed(1)}</td><td>${fmt(x.net)}</td>${hasRC?`<td>${x.rc?fmt(x.rc):'·'}</td>`:''}<td>${isFinite(x.days)?fmt(x.days):'—'}</td><td>${fmt(x.need0)}</td>${hasRC?`<td class="${x.fromRC?'':'z'}">${x.fromRC?fmt(x.fromRC):'·'}</td>`:''}<td>${fmt(x.rem)}</td><td>${multInput(x.k,'o',(PK(x.k)&&PK(x.k).mult)||res.p.mult)}</td><td class="${x.o?'go':'z'}" data-oq="${esc(x.k)}">${fmt(x.o)}</td></tr>`).join('')||'<tr><td colspan="11">Заказывать нечего — запаса хватает.</td></tr>'}
     </tbody></table></div><button class="ghost more" id="tgAll">${all?'Только к заказу':'Показать все '+res.order.length+' позиций'}</button>${ndN?`<p class="sub" style="margin-top:12px">${ndN} товаров из справочника поставщика нет в отчётах 1С — ни продаж, ни остатков. Они видны в «Показать все» с пометкой «нет в отчётах 1С». Если товар в 1С называется иначе, свяжите его во вкладке «Сопоставление» — тогда программа посчитает по нему заказ.</p>`:''}`;
   },
   dist(){
@@ -762,11 +774,22 @@ const views={
       ${F.rows.map(x=>`<tr>${fPh?`<td class="pc">${imgCell(x.k)}</td>`:''}<td>${esc(x.it)}</td>${F.hasOrd?`<td class="${x.ord!=null&&x.ord!==x.q?'bad':''}">${x.ord==null?'·':fmt(x.ord)}</td>`:''}<td class="go">${fmt(x.q)}</td><td>${x.md}</td>${sh.map(s=>`<td class="${x.give[s]?'':'z'}">${x.give[s]?fmt(x.give[s]):'·'}</td>`).join('')}</tr>`).join('')}
       </tbody></table></div></section>`}).join('')}`;
   },
+  rc(){
+    if(!res.rcd.length)return `<h2>Со склада по магазинам</h2><p class="sub">Со склада отгружать нечего.</p>`;
+    const src=res.rcs.length===1?short(res.rcs[0]):'Склад',by={};
+    res.rcd.forEach(x=>{for(const s in x.give)(by[s]=by[s]||[]).push({it:x.it,q:x.give[s]})});
+    const S=Object.keys(by).sort((a,b)=>by[b].reduce((t,x)=>t+x.q,0)-by[a].reduce((t,x)=>t+x.q,0));
+    const tot=res.rcd.reduce((a,x)=>a+Object.values(x.give).reduce((b,c)=>b+c,0),0),full=res.rcd.filter(x=>!res.trs.some(t=>t.it===x.it)).length;
+    return `<h2>Со склада по магазинам</h2><p class="sub">Сначала нехватку в магазинах закрывает склад (${esc(src)}): каждая позиция отгружается туда, где запаса меньше всего дней, той же кратностью, что и распределение. Перемещения между магазинами — только на то, что склад не закрыл. Всего ${fmt(tot)} шт в ${S.length} магазинов; ${full} из ${res.rcd.length} позиций полностью закрыты складом.</p>
+    <div class="scroll"><table><thead><tr><th>Товар</th><th>Шт</th></tr></thead><tbody>
+    ${S.map(s=>`<tr class="route"><td colspan="2">${esc(src)} → ${esc(short(s))} · ${fmt(by[s].reduce((t,x)=>t+x.q,0))} шт</td></tr>`+by[s].map(x=>`<tr><td>${esc(x.it)}</td><td class="go">${fmt(x.q)}</td></tr>`).join('')).join('')}
+    </tbody></table></div>`;
+  },
   tr(){
     if(!res.trs.length)return `<h2>Перемещения</h2><p class="sub">${res.p.tr?'Перемещать нечего: там, где не хватает, нет излишков в других магазинах. Порог излишка — «Максимум дней» и «Минимум перемещения» в настройках расчёта.':'Перемещения выключены в параметрах.'}</p>`;
     const g={};res.trs.forEach(t=>{(g[t.from+'\u0000'+t.to]=g[t.from+'\u0000'+t.to]||[]).push(t)});
     const R=Object.entries(g).sort((a,b)=>b[1].reduce((s,t)=>s+t.q,0)-a[1].reduce((s,t)=>s+t.q,0));
-    return `<h2>Перемещения между магазинами</h2><p class="sub">Сгруппировано по маршрутам: один маршрут — одна поездка. Берём излишек там, где запас больше ${res.p.max} дн., и везём туда, где не хватает до нормы. Минимум ${res.p.minTr} шт.</p>
+    return `<h2>Перемещения между магазинами</h2><p class="sub">${res.rcd.length?'Только то, что не закрыл склад (см. «Со склада»). ':''}Сгруппировано по маршрутам: один маршрут — одна поездка. Берём излишек там, где запас больше ${res.p.max} дн., и везём туда, где не хватает до нормы. Минимум ${res.p.minTr} шт.</p>
     <div class="scroll"><table><thead><tr><th>Товар</th><th>Шт</th></tr></thead><tbody>
     ${R.map(([k,L])=>{const [f,t]=k.split('\u0000');return `<tr class="route"><td colspan="2">${esc(short(f))} → ${esc(short(t))} · ${fmt(L.reduce((s,x)=>s+x.q,0))} шт</td></tr>`+L.map(x=>`<tr><td>${esc(x.it)}</td><td class="go">${fmt(x.q)}</td></tr>`).join('')}).join('')}
     </tbody></table></div>`;
@@ -838,7 +861,7 @@ const views={
 const on0=(id,f)=>{const e=document.getElementById(id);if(e)e.onclick=f};
 function show(){
   const mode=GEN?(GEN.factOnly?'fact':GEN.trOnly?'trm':'rep'):'learn';
-  const allow=mode==='learn'?['sum','learn','sup','dead','match','mul']:mode==='fact'?['fact']:mode==='trm'?['tr','cov']:['order','dist','tr','cov',...(res.facts.length?['fact']:[])];
+  const allow=mode==='learn'?['sum','learn','sup','dead','match','mul']:mode==='fact'?['fact']:mode==='trm'?[...(res.rcd.length?['rc']:[]),'tr','cov']:['order','dist',...(res.rcd.length?['rc']:[]),'tr','cov',...(res.facts.length?['fact']:[])];
   if(!allow.includes(tab))tab=allow[0];
   document.querySelectorAll('[role=tab]').forEach(b=>b.hidden=!allow.includes(b.dataset.t));
   $('xl').hidden=mode==='learn';$('closeRep').hidden=mode==='learn';
@@ -869,7 +892,7 @@ function show(){
   });
   on('deadXl',()=>{const L=deadStock();const a=[['Магазин','Товар','Остаток','Без продаж, дн.','Другие магазины продали','Сумма','Куда перебросить'],...L.map(x=>[short(x.s),x.it,x.st,x.win,x.net,x.val?Math.round(x.val):'',x.to.map(([t,q])=>short(t)+' — '+q).join('; ')])];const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=[{wch:16},{wch:44},{wch:9},{wch:10},{wch:12},{wch:12},{wch:40}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Залежавшийся товар');saveFile(`Залежавшийся товар ${stamp()}.xlsx`,XLSX.write(wb,{bookType:'xlsx',type:'array'}))});
   if($('tgBox')&&DRV.on)tgLoad();
-  document.querySelectorAll('[data-trg]').forEach(b=>b.onclick=()=>{const v=b.dataset.trg;const g=v==='*'?[...document.querySelectorAll('.card [data-gen]')].map(x=>x.dataset.gen):[v];GEN={groups:g,trOnly:true,at:Date.now()};tab='tr';run();say('');scrollTo({top:0})});
+  document.querySelectorAll('[data-trg]').forEach(b=>b.onclick=()=>{const v=b.dataset.trg;const g=v==='*'?[...document.querySelectorAll('.card [data-gen]')].map(x=>x.dataset.gen):[v];GEN={groups:g,trOnly:true,at:Date.now()};tab='rc';run();say('');scrollTo({top:0})});
   on('tgAll',()=>{$('view').dataset.all=$('view').dataset.all==='1'?'0':'1';show()});
   on('mOnly',()=>{$('view').dataset.only=$('view').dataset.only==='1'?'0':'1';show()});
   on('mSave',()=>{const wb=XLSX.utils.book_new();const a=[['Товар','Кратность заказа','Кратность распределения'],...res.order.map(x=>{const m=DB.mult[x.k]||{};return[x.it,m.o||'',m.d||'']})];const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=[{wch:44},{wch:18},{wch:22}];XLSX.utils.book_append_sheet(wb,ws,'Кратности');saveFile('Справочник кратностей.xlsx',XLSX.write(wb,{bookType:'xlsx',type:'array'}))});
@@ -1133,6 +1156,9 @@ function sheetsData(){
   if(GEN&&GEN.factOnly){S.push(...factSheets());return S}
   if(GEN&&GEN.trOnly){
     const T=r.trs.slice().sort((a,b)=>(a.from+a.to).localeCompare(b.from+b.to,'ru')||a.it.localeCompare(b.it,'ru'));
+    const src=r.rcs.length===1?short(r.rcs[0]):'Склад',RB={};r.rcd.forEach(x=>{for(const s in x.give)(RB[s]=RB[s]||[]).push([x.it,x.give[s]])});
+    if(r.rcd.length){S.push({name:'Со склада',head:['Магазин','Товар','Шт'],rows:Object.keys(RB).sort().flatMap(s=>RB[s].map(([it,q])=>[short(s),it,q]))});
+      const u=new Set();for(const s of Object.keys(RB).sort()){let n=('Склад → '+short(s)).replace(/[\\/?*\[\]:]/g,' ').slice(0,31);let i=2;while(u.has(n))n=n.slice(0,28)+' '+(i++);u.add(n);S.push({name:n,head:['Товар','Шт'],rows:RB[s].concat([['Итого',RB[s].reduce((a,x)=>a+x[1],0)]])})}}
     S.push({name:'Все перемещения',head:['Откуда','Куда','Товар','Шт'],rows:T.map(t=>[short(t.from),short(t.to),t.it,t.q])});
     const R={};T.forEach(t=>(R[t.from+'\u0000'+t.to]=R[t.from+'\u0000'+t.to]||[]).push(t));const used=new Set();
     for(const k in R){const [f,t]=k.split('\u0000');let n=(short(f)+' → '+short(t)).replace(/[\\/?*\[\]:]/g,' ').slice(0,31);let i=2;while(used.has(n))n=n.slice(0,28)+' '+(i++);used.add(n);
@@ -1141,8 +1167,9 @@ function sheetsData(){
     return S;
   }
   const O=r.order.filter(x=>x.o);
-  S.push({name:'Заказ',head:['Товар','Продажи/день','В магазинах','На РЦ','Дней запаса с РЦ','Не хватает в магазинах','После перемещений','Покроет РЦ','Кратность','Заказ, шт'],rows:O.map(x=>[x.it,+x.netD.toFixed(2),x.net,x.rc,isFinite(x.days)?Math.round(x.days):'',x.need0,x.rem,x.fromRC,x.mo,x.o]),keys:O.map(x=>x.k)});
+  S.push({name:'Заказ',head:['Товар','Продажи/день','В магазинах','На РЦ','Дней запаса с РЦ','Не хватает в магазинах','Закроет склад','Осталось после перемещений','Кратность','Заказ, шт'],rows:O.map(x=>[x.it,+x.netD.toFixed(2),x.net,x.rc,isFinite(x.days)?Math.round(x.days):'',x.need0,x.fromRC,x.rem,x.mo,x.o]),keys:O.map(x=>x.k)});
   S.push({name:'Распределение заказа',head:['Товар',...r.shops.map(short),'Всего'],rows:r.dist.map(x=>[x.it,...r.shops.map(s=>x.give[s]||''),Object.values(x.give).reduce((a,b)=>a+b,0)])});
+  if(r.rcd.length)S.push({name:'Со склада',head:['Магазин','Товар','Шт'],rows:r.rcd.flatMap(x=>Object.entries(x.give).map(([s,q])=>[short(s),x.it,q])).sort((a,b)=>a[0].localeCompare(b[0],'ru'))});
   S.push(...factSheets());
   S.push({name:'Перемещения',head:['Откуда','Куда','Товар','Шт'],rows:r.trs.slice().sort((a,b)=>(a.from+a.to).localeCompare(b.from+b.to,'ru')).map(t=>[short(t.from),short(t.to),t.it,t.q])});
   S.push({name:'Запас по магазинам',head:['Магазин','Продажи/день','Остаток','Дней запаса','Нулей при продажах','Без продаж, шт','Поправка'],rows:r.shops.map(s=>{const c=r.cov[s];return[short(s),+c.d.toFixed(1),c.st,c.d?Math.round(c.st/c.d):'',c.zero,c.dead,DB.corr[s]||1]})});
