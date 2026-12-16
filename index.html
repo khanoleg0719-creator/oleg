@@ -166,6 +166,23 @@ td.pc+td,th.pc+th{text-align:left;white-space:normal;min-width:220px}
 .grp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin:0 0 16px}
 .fblk{border:2px solid var(--line);border-radius:14px;padding:14px 16px;margin:0 0 18px;background:var(--card)}
 .fhd{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:flex-start;margin:0 0 10px}.fhd b{display:block;font-size:17px}.fhd span{font-size:14px;color:var(--mute)}
+.sbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 14px}
+.sbar input{flex:1 1 280px;min-height:46px;border:2px solid var(--line);border-radius:12px;padding:0 14px;font:inherit;font-size:16px;background:var(--card);color:var(--ink)}
+.sbar input:focus{border-color:var(--em);outline:none}
+.sbar select{min-height:46px;border:2px solid var(--line);border-radius:12px;padding:0 10px;font:inherit;background:var(--card);color:var(--ink)}
+.sbar span{font-size:14px;color:var(--mute)}
+[data-sup][hidden]{display:none!important}
+a.rdy,span.rdy{display:inline-block;font-size:13px;font-weight:600;padding:3px 9px;border-radius:999px;cursor:pointer;text-decoration:none}
+.rdy.ok{background:light-dark(#e3f5ec,#0d2d20);color:var(--emd)}.rdy.warn{background:light-dark(#fff4d6,#3a2e0a);color:light-dark(#8a6100,#f3c64e)}.rdy.bad{background:light-dark(#fde7ea,#3a1016);color:#c0172b}
+.hlp{display:grid;gap:8px}
+details.hl1{border:1.5px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--card)}
+details.hl1.bad{border-color:#e7a1aa}details.hl1.warn{border-color:light-dark(#ecd28a,#6b5512)}
+details.hl1 summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}details.hl1 summary b{font-size:16px;min-width:120px}
+details.hl1 ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+details.hl1 li{display:grid;gap:2px;padding:8px 10px;border-radius:8px;background:var(--bg);border-left:4px solid var(--line)}
+details.hl1 li.bad{border-left-color:#c0172b}details.hl1 li.warn{border-left-color:#d9a400}details.hl1 li.info{border-left-color:var(--line)}
+details.hl1 li span{font-size:14px;color:var(--mute)}
+ol.todo{margin:0 0 10px;padding-left:22px;display:grid;gap:6px}
 .today{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:14px 18px;margin:0 0 16px;border-radius:14px;background:light-dark(#e9f7f0,#0d2d20);border:2px solid var(--em)}
 .today b{font-size:17px}
 .tdy{display:grid;gap:8px}.tdy>b{margin-bottom:2px}
@@ -216,6 +233,7 @@ tr.route td{background:var(--card);font-weight:600;text-align:left}
   <button role="tab" data-t="tr">Перемещения</button>
   <button role="tab" data-t="cov">Запас по магазинам</button>
   <button role="tab" data-t="sum">Сводка</button>
+  <button role="tab" data-t="help">Помощник</button>
   <button role="tab" data-t="learn">Поставщики</button>
   <button role="tab" data-t="sup">Поставки</button>
   <button role="tab" data-t="dead">Залежавшийся товар</button>
@@ -653,6 +671,54 @@ function todayBlock(tg,wd,dt){
   ${tg.map(g=>{const d=stockDateOf(g),old=d?Math.round((today0()-pd(d))/DAY):null;
     return `<div class="tg1"><b>${esc(g)}</b><span class="${d&&old<=2?'ok':'err'}">${d?'остатки на '+ru(d)+(old>2?` — ${old} дн. назад, загрузите свежие`:old?` (${old} дн. назад)`:' — сегодня'):'остатков нет — загрузите'}</span><span>${esc(schedText(g))}</span><button data-gen="${esc(g)}">Сформировать заказ ${esc(g)}</button></div>`}).join('')}</div>`;
 }
+function supStats(){
+  const V=res.V,G={},IG=res.IG;const mk=g=>G[g]=G[g]||{per:new Set(),pi:[],from:'9',to:'0',items:new Set(),sItems:new Set(),stItems:new Set(),stock:null,acc:null,ph:0};
+  V.periods.forEach((p,i)=>{for(const it in p.sales){const k=key(it),g=IG[k]||grpOf(p.file),x=mk(g);x.items.add(k);x.sItems.add(k);if(!x.per.has(i)){x.per.add(i);x.pi.push(p)}if(p.from<x.from)x.from=p.from;if(p.to>x.to)x.to=p.to}});
+  if(V.stock&&V.stock.src)for(const k in V.stock.src){const x=mk(IG[k]||V.stock.src[k]);x.items.add(k);x.stItems.add(k);const d=(V.stock.dates||{})[k];if(d&&(!x.stock||d>x.stock))x.stock=d}
+  for(const g in G)for(const k of G[g].items){const p=PK(k);if(p&&p.url)G[g].ph++}
+  for(const g in G)G[g].per=G[g].per.size;
+  for(const k in PROD){const g=PROD[k].grp;if(g&&G[g])G[g].cat=(G[g].cat||0)+1}
+  DB.log.forEach(e=>{const g=e.grp;if(G[g]&&e.acc!=null)G[g].acc=e.acc});
+  return {G,names:Object.keys(G).filter(g=>g!=='БЕЗ ГРУППЫ').sort()};
+}
+function readiness(g,x){
+  // что мешает точному заказу: bad — заказ будет неверным, warn — неточным, info — на заметку
+  const L=[],t0=today0(),yest=iso(new Date(t0.getTime()-DAY)),age=d=>Math.round((t0-pd(d))/DAY);
+  if(!x.stock)L.push(['bad','Нет остатков',`Загрузите остатки ${g} по филиалам — без них программа не знает, что лежит в магазинах`]);
+  else if(age(x.stock)>2)L.push(['bad',`Остатки устарели: на ${ru(x.stock)}, ${age(x.stock)} дн. назад`,`Загрузите свежие остатки ${g} — сегодняшние или вчерашние`]);
+  if(!x.per)L.push(['bad','Нет продаж',`Загрузите отчёт продаж ${g} хотя бы за 2–4 недели — без него не посчитать, сколько заказывать`]);
+  else{
+    const iv=x.pi.map(p=>[p.from,p.to]).sort((a,b)=>a[0]<b[0]?-1:1),M=[];for(const [f,tt] of iv){const l=M[M.length-1];if(l&&f<=addDays(l[1],1)){if(tt>l[1])l[1]=tt}else M.push([f,tt])}
+    const days=M.reduce((a,[f,tt])=>a+daysOf({from:f,to:tt}),0),last=M[M.length-1][1],lag=Math.round((pd(yest)-pd(last))/DAY);
+    if(lag>7)L.push(['bad',`Продажи старые: последние по ${ru(last)}`,`Догрузите продажи ${g} с ${ru(addDays(last,1))} по ${ru(yest)} (${lag} дн.) — темп продаж мог измениться`]);
+    else if(lag>1)L.push(['warn',`Продажи по ${ru(last)}`,`Можно догрузить с ${ru(addDays(last,1))} по ${ru(yest)} (${lag} дн.)`]);
+    for(let i=1;i<M.length;i++)L.push(['warn',`Пропуск в продажах: ${ru(addDays(M[i-1][1],1))}–${ru(addDays(M[i][0],-1))}`,'Загрузите продажи за эти дни — иначе пропуск выглядит как неделя без продаж']);
+    if(days<14)L.push(['warn',`Мало истории продаж: ${days} дн.`,'Для надёжного прогноза нужно хотя бы 2–4 недели продаж']);
+    if(x.per>=2&&x.acc!=null&&x.acc<0.6)L.push(['info',`Точность прогноза ${Math.round(x.acc*100)}%`,'Растёт с каждым новым периодом продаж; загружайте продажи раз в неделю и остатки на начало периода']);
+  }
+  const sg=res.SG&&res.SG[g];if(sg&&sg.size&&sg.size<res.shops.length)L.push(['info',`Продажи только по ${sg.size} магазинам из ${res.shops.length}`,'Заказ и перемещения считаются только по ним. Если нужны все филиалы — загрузите продажи по всем']);
+  const noS=[...x.stItems].filter(k=>!x.sItems.has(k)&&Object.values(res.SK[k]||{}).some(v=>v>0)).length;
+  if(noS&&x.per)L.push(['info',`${noS} товаров есть в остатках, но нет в продажах`,'Это новинки или товар без продаж — программа их не закажет, пока не увидит продажи']);
+  const nd=res.order.filter(o=>o.nd&&res.IG[o.k]===g).length;
+  if(nd)L.push(['info',`${nd} товаров справочника не найдены в отчётах 1С`,'Если в 1С они называются иначе — свяжите на вкладке «Сопоставление»']);
+  const noM=[...x.sItems].filter(k=>!(DB.mult[k]&&DB.mult[k].o)&&!(PK(k)&&PK(k).mult)).length;
+  if(noM&&x.per)L.push(['info',`${noM} товаров без своей кратности`,`Заказ округлится по общей кратности ${res.p.mult} — впишите кратность в таблице заказа, если она другая`]);
+  if(!supOf(g)||!(supOf(g).days||[]).length)L.push(['info','Не задан график заказов','Задайте дни заказа и срок поставки кнопкой «График» — программа будет напоминать и считать запас до следующего заказа']);
+  const lvl=L.some(z=>z[0]==='bad')?'bad':L.some(z=>z[0]==='warn')?'warn':'ok';
+  return{lvl,L};
+}
+const RDY={ok:'Готов к заказу',warn:'Заказ будет неточным',bad:'Не хватает отчётов'};
+let SQ='',SF='all';
+function supSearch(){
+  // поиск по названию поставщика и по товарам; фильтр по состоянию
+  const q=SQ.trim().toLowerCase();let n=0,tot=0;
+  document.querySelectorAll('[data-sup]').forEach(el=>{tot++;const ok=(!q||el.dataset.sup.toLowerCase().includes(q)||(el.dataset.its||'').includes(q))&&(SF==='all'||(SF==='today'?el.dataset.today==='1':SF==='need'?el.dataset.lvl!=='ok':true));el.hidden=!ok;if(ok)n++});
+  const c=document.getElementById('supCnt');if(c)c.textContent=q||SF!=='all'?`Найдено ${n} из ${tot}`:`Всего ${tot}`;
+}
+function searchBar(){
+  return `<div class="sbar"><input type="search" id="supQ" placeholder="Поиск поставщика или товара" value="${esc(SQ)}" autocomplete="off"><select id="supF"><option value="all"${SF==='all'?' selected':''}>Все поставщики</option><option value="today"${SF==='today'?' selected':''}>Заказ сегодня по графику</option><option value="need"${SF==='need'?' selected':''}>Нужны отчёты</option></select><span id="supCnt"></span></div>`;
+}
+const itsAttr=x=>esc([...x.items].map(k=>(res.names[k]||k).toLowerCase()).join(' | ').slice(0,20000));
 /* ---------- аналитика: поставки, залежавшийся товар, упущенные продажи ---------- */
 function grpOfFact(f){const c={};f.p.items.forEach(x=>{const k=key(x.it),pk=PK(k);const g=(pk&&pk.grp)||res.IG[k];if(g)c[g]=(c[g]||0)+1});return Object.keys(c).sort((a,b)=>c[b]-c[a])[0]||null}
 function deliveries(){
@@ -709,6 +775,20 @@ function overStock(r){
 }
 const multInput=(k,f,ph)=>`<input class="mi" data-k="${esc(k)}" data-f="${f}" type="number" min="1" inputmode="numeric" value="${(DB.mult[k]||{})[f]||''}" placeholder="${ph}" aria-label="Кратность">`;
 const views={
+  help(){
+    const {G,names}=supStats();if(!names.length)return `<h2>Помощник</h2><div class="empty">Загрузите отчёты остатков и продаж — помощник покажет, чего не хватает для точного заказа по каждому поставщику.</div>`;
+    const tg=todayGroups(names),R=Object.fromEntries(names.map(g=>[g,readiness(g,G[g])]));
+    const ord={bad:0,warn:1,ok:2},S=names.slice().sort((a,b)=>(tg.includes(b)-tg.includes(a))||(ord[R[a].lvl]-ord[R[b].lvl])||a.localeCompare(b,'ru'));
+    const cnt=l=>names.filter(g=>R[g].lvl===l).length;
+    const todo=[];names.forEach(g=>R[g].L.filter(z=>z[0]==='bad').forEach(z=>todo.push([g,z[2]])));
+    return `<h2>Помощник</h2><p class="sub">Что нужно загрузить, чтобы заказ был точным. Сначала — поставщики с заказом сегодня по графику, потом — у кого больше всего проблем.</p>
+    <div class="kpi"><div class="${cnt('bad')?'hl':''}"><b>${cnt('bad')}</b><span>не хватает отчётов — заказ будет неверным</span></div><div><b>${cnt('warn')}</b><span>заказ будет неточным</span></div><div><b>${cnt('ok')}</b><span>готовы к заказу</span></div><div><b>${tg.length}</b><span>заказ сегодня по графику${tg.length?': '+esc(tg.filter(g=>R[g].lvl!=='ok').length+' не готовы'):''}</span></div></div>
+    ${todo.length?`<h3>Загрузить в первую очередь</h3><ol class="todo">${todo.slice(0,12).map(([g,a])=>`<li><b>${esc(g)}</b> — ${esc(a)}</li>`).join('')}${todo.length>12?`<li>…и ещё ${todo.length-12}</li>`:''}</ol>`:'<div class="today"><b>Все поставщики обеспечены отчётами для заказа</b></div>'}
+    <h3>По поставщикам</h3>${searchBar()}
+    <div class="hlp">${S.map(g=>{const r=R[g];return `<details class="hl1 ${r.lvl}" data-sup="${esc(g)}" data-its="${itsAttr(G[g])}" data-lvl="${r.lvl}" data-today="${tg.includes(g)?1:0}" ${r.lvl!=='ok'&&(tg.includes(g)||r.lvl==='bad')?'open':''}><summary><b>${esc(g)}</b><span class="rdy ${r.lvl}">${r.lvl==='ok'?'✓ ':''}${RDY[r.lvl]}</span>${tg.includes(g)?'<span class="z">заказ сегодня</span>':''}<span class="z">${r.L.length?r.L.length+' '+(r.L.length===1?'замечание':r.L.length<5?'замечания':'замечаний'):'замечаний нет'}</span></summary>
+      ${r.L.length?`<ul>${r.L.map(([l,t,a])=>`<li class="${l}"><b>${esc(t)}</b><span>${esc(a)}</span></li>`).join('')}</ul>`:'<p class="sub">Остатки свежие, продажи актуальные — можно заказывать.</p>'}
+      <div class="row" style="margin:8px 0 0"><button class="ghost" data-gen="${esc(g)}">Сформировать заказ</button></div></details>`}).join('')}</div>`;
+  },
   sum(){
     const r=res,names=[...new Set(Object.values(r.IG))].filter(g=>g!=='БЕЗ ГРУППЫ').sort();
     const tg=todayGroups(names),gaps=shelfGaps(r),over=overStock(r),dead=deadStock(),rat=supRating(deliveries());
@@ -827,20 +907,14 @@ const views={
     </tbody></table></div>`:'<div class="empty">Все товары сопоставлены.</div>'}`;
   },
   learn(){
-    const V=res.V,G={},IG=res.IG;const mk=g=>G[g]=G[g]||{per:new Set(),from:'9',to:'0',items:new Set(),stock:null,acc:null,ph:0};
-    V.periods.forEach((p,i)=>{for(const it in p.sales){const k=key(it),g=IG[k]||grpOf(p.file),x=mk(g);x.items.add(k);x.per.add(i);if(p.from<x.from)x.from=p.from;if(p.to>x.to)x.to=p.to}});
-    if(V.stock&&V.stock.src)for(const k in V.stock.src){const x=mk(IG[k]||V.stock.src[k]);x.items.add(k);const d=(V.stock.dates||{})[k];if(d&&(!x.stock||d>x.stock))x.stock=d}
-    for(const g in G)for(const k of G[g].items){const p=PK(k);if(p&&p.url)G[g].ph++}
-    for(const g in G)G[g].per=G[g].per.size;
-    for(const k in PROD){const g=PROD[k].grp;if(g&&G[g])G[g].cat=(G[g].cat||0)+1}
-    DB.log.forEach(e=>{const g=e.grp;if(G[g]&&e.acc!=null)G[g].acc=e.acc});
-    const names=Object.keys(G).sort();
+    const {G,names}=supStats();
     const chk=GEN&&GEN.groups?GEN.groups:names;
     const tg=todayGroups(names),ro=DRV.on&&DRV.role==='viewer';
     const schForm=g=>{const s=supOf(g)||{};return `<div class="sch" data-schf="${esc(g)}" hidden><div class="wd">${WDN.map((n,i)=>`<label><input type="checkbox" value="${i+1}" ${(s.days||[]).includes(i+1)?'checked':''}>${n}</label>`).join('')}</div><label>Привозят через, дней<input type="number" min="0" data-f="lead" value="${s.lead??''}" placeholder="${res.p.lead}"></label><label>Заказ на, дней продаж<input type="number" min="1" data-f="period" value="${s.period??''}" placeholder="${s.days&&s.days.length?'до след. заказа':res.p.cycle}"><span class="z">Пусто — до следующего дня заказа по графику</span></label><label>Страховой запас, дней<input type="number" min="0" data-f="safe" value="${s.safe??''}" placeholder="${res.p.safe}"></label><button data-schsave="${esc(g)}">Сохранить график</button></div>`};
     return `<h2>${demo()?'Пример':'Поставщики'}</h2><p class="sub">Загрузка файлов только учит программу. Заказ считается, когда вы нажмёте кнопку у поставщика. Накладная распределяется сразу после загрузки. Задайте у поставщика график — дни заказа и срок поставки, — и программа будет напоминать, кому сегодня заказывать, и считать запас до следующего заказа по графику.</p>
     ${todayBlock(tg,WDN[wdOf(new Date())-1],ru(iso(new Date())))}
-    ${names.length?`<div class="grp">${names.map(g=>{const x=G[g];return `<div class="card"><b>${esc(g)}</b><span>${x.items.size} товаров в 1С${x.cat?' · '+x.cat+' в справочнике':''} · ${x.per?`продажи ${ru(x.from)}–${ru(x.to)} (${x.per} ${x.per===1?'период':x.per<5?'периода':'периодов'})`:'продаж нет'}</span><span>${x.stock?'остатки на '+ru(x.stock):'остатков нет'}${x.ph?' · с фото '+x.ph+' из '+x.items.size:''} · ${x.acc!=null?'точность прогноза '+Math.round(x.acc*100)+'%':'точность появится со 2-го периода'}</span><span class="${supOf(g)&&supOf(g).days&&supOf(g).days.length?'ok':'z'}">${esc(schedText(g))}${(()=>{const s=supOf(g);if(!s||!s.days||!s.days.length)return '';const n=s.days.includes(wdOf(new Date()))?new Date():nextDay(s.days,today0());return ' · '+(s.days.includes(wdOf(new Date()))?'заказ сегодня':'следующий заказ '+WDN[wdOf(n)-1]+' '+ru(iso(n)))})()}</span><span class="cb"><button class="gb" data-gen="${esc(g)}">Сформировать заказ</button><button class="ghost" data-trg="${esc(g)}">Сформировать перемещение</button>${ro?'':`<button class="ghost" data-sch="${esc(g)}">График</button>`}</span>${ro?'':schForm(g)}</div>`}).join('')}</div>
+    ${names.length?searchBar():''}
+    ${names.length?`<div class="grp">${names.map(g=>{const x=G[g],rd=readiness(g,x);return `<div class="card" data-sup="${esc(g)}" data-its="${itsAttr(x)}" data-lvl="${rd.lvl}" data-today="${tg.includes(g)?1:0}"><b>${esc(g)}</b><a class="rdy ${rd.lvl}" data-help="${esc(g)}">${rd.lvl==='ok'?'✓ ':''}${RDY[rd.lvl]}${rd.lvl!=='ok'?' — '+esc(rd.L.filter(z=>z[0]===rd.lvl).map(z=>z[1].split(':')[0]).join(', ').toLowerCase()):''}</a><span>${x.items.size} товаров в 1С${x.cat?' · '+x.cat+' в справочнике':''} · ${x.per?`продажи ${ru(x.from)}–${ru(x.to)} (${x.per} ${x.per===1?'период':x.per<5?'периода':'периодов'})`:'продаж нет'}</span><span>${x.stock?'остатки на '+ru(x.stock):'остатков нет'}${x.ph?' · с фото '+x.ph+' из '+x.items.size:''} · ${x.acc!=null?'точность прогноза '+Math.round(x.acc*100)+'%':'точность появится со 2-го периода'}</span><span class="${supOf(g)&&supOf(g).days&&supOf(g).days.length?'ok':'z'}">${esc(schedText(g))}${(()=>{const s=supOf(g);if(!s||!s.days||!s.days.length)return '';const n=s.days.includes(wdOf(new Date()))?new Date():nextDay(s.days,today0());return ' · '+(s.days.includes(wdOf(new Date()))?'заказ сегодня':'следующий заказ '+WDN[wdOf(n)-1]+' '+ru(iso(n)))})()}</span><span class="cb"><button class="gb" data-gen="${esc(g)}">Сформировать заказ</button><button class="ghost" data-trg="${esc(g)}">Сформировать перемещение</button>${ro?'':`<button class="ghost" data-sch="${esc(g)}">График</button>`}</span>${ro?'':schForm(g)}</div>`}).join('')}</div>
     ${names.length?`<div class="gen">${names.length>1?'<button class="ghost" data-gen="*">Заказ по всем поставщикам</button>':''}<button class="ghost" data-trg="*">Перемещения по всем поставщикам</button></div>`:''}`:'<div class="empty">Пока нет данных. Загрузите отчёты остатков и продаж — программа начнёт учиться.</div>'}
     <details class="memd"><summary>История и обучение</summary>${views.mem()}</details>`;
   },
@@ -862,7 +936,7 @@ const views={
 const on0=(id,f)=>{const e=document.getElementById(id);if(e)e.onclick=f};
 function show(){
   const mode=GEN?(GEN.factOnly?'fact':GEN.trOnly?'trm':'rep'):'learn';
-  const allow=mode==='learn'?['sum','learn','sup','dead','match','mul']:mode==='fact'?['fact']:mode==='trm'?[...(res.rcd.length?['rc']:[]),'tr','cov']:['order','dist',...(res.rcd.length?['rc']:[]),'tr','cov',...(res.facts.length?['fact']:[])];
+  const allow=mode==='learn'?['sum','help','learn','sup','dead','match','mul']:mode==='fact'?['fact']:mode==='trm'?[...(res.rcd.length?['rc']:[]),'tr','cov']:['order','dist',...(res.rcd.length?['rc']:[]),'tr','cov',...(res.facts.length?['fact']:[])];
   if(!allow.includes(tab))tab=allow[0];
   document.querySelectorAll('[role=tab]').forEach(b=>b.hidden=!allow.includes(b.dataset.t));
   $('xl').hidden=mode==='learn';$('closeRep').hidden=mode==='learn';
@@ -893,6 +967,8 @@ function show(){
   });
   on('deadXl',()=>{const L=deadStock();const a=[['Магазин','Товар','Остаток','Без продаж, дн.','Другие магазины продали','Сумма','Куда перебросить'],...L.map(x=>[short(x.s),x.it,x.st,x.win,x.net,x.val?Math.round(x.val):'',x.to.map(([t,q])=>short(t)+' — '+q).join('; ')])];const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=[{wch:16},{wch:44},{wch:9},{wch:10},{wch:12},{wch:12},{wch:40}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Залежавшийся товар');saveFile(`Залежавшийся товар ${stamp()}.xlsx`,XLSX.write(wb,{bookType:'xlsx',type:'array'}))});
   if($('tgBox')&&DRV.on)tgLoad();
+  {const q=$('supQ');if(q){q.oninput=()=>{SQ=q.value;supSearch()};$('supF').onchange=e=>{SF=e.target.value;supSearch()};supSearch()}}
+  document.querySelectorAll('[data-help]').forEach(a=>a.onclick=()=>{SQ=a.dataset.help;SF='all';tab='help';run();scrollTo({top:0})});
   document.querySelectorAll('[data-trg]').forEach(b=>b.onclick=()=>{const v=b.dataset.trg;const g=v==='*'?[...document.querySelectorAll('.card [data-gen]')].map(x=>x.dataset.gen):[v];GEN={groups:g,trOnly:true,at:Date.now()};tab='rc';run();say('');scrollTo({top:0})});
   on('tgAll',()=>{$('view').dataset.all=$('view').dataset.all==='1'?'0':'1';show()});
   on('mOnly',()=>{$('view').dataset.only=$('view').dataset.only==='1'?'0':'1';show()});
