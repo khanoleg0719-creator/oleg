@@ -166,6 +166,9 @@ td.pc+td,th.pc+th{text-align:left;white-space:normal;min-width:220px}
 .grp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin:0 0 16px}
 .fblk{border:2px solid var(--line);border-radius:14px;padding:14px 16px;margin:0 0 18px;background:var(--card)}
 .fhd{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:flex-start;margin:0 0 10px}.fhd b{display:block;font-size:17px}.fhd span{font-size:14px;color:var(--mute)}
+.dgrid{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end}.dgrid label{display:grid;gap:4px;font-size:13px;color:var(--mute)}.dgrid input[type=text],.dgrid input[type=number]{min-height:40px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;font:inherit;background:var(--card);color:var(--ink);width:200px}
+.wd{display:flex;flex-wrap:wrap;gap:6px}.wd label{display:inline-flex;align-items:center;gap:4px;padding:6px 10px;border:1.5px solid var(--line);border-radius:8px;cursor:pointer;font-size:14px}
+details.dir h3{margin:14px 0 8px;font-size:16px}
 .sbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 14px}
 .sbar input{flex:1 1 280px;min-height:46px;border:2px solid var(--line);border-radius:12px;padding:0 14px;font:inherit;font-size:16px;background:var(--card);color:var(--ink)}
 .sbar input:focus{border-color:var(--em);outline:none}
@@ -235,6 +238,7 @@ tr.route td{background:var(--card);font-weight:600;text-align:left}
   <button role="tab" data-t="sum">Сводка</button>
   <button role="tab" data-t="help">Помощник</button>
   <button role="tab" data-t="learn">Поставщики</button>
+  <button role="tab" data-t="dir">Справочник</button>
   <button role="tab" data-t="sup">Поставки</button>
   <button role="tab" data-t="dead">Залежавшийся товар</button>
   <button role="tab" data-t="match">Сопоставление</button>
@@ -296,7 +300,7 @@ let CANDS=null;const cands=()=>CANDS||(CANDS=Object.keys(PROD).map(k=>({k,n:PROD
 const imgCell=k=>{const p=PK(k);return p&&p.url?`<img class="ph" src="${esc(p.url)}" alt="" loading="lazy">`:''};
 
 /* ---------- память ---------- */
-const EMPTY=()=>({learnedUpto:null,v:1,aliases:{},periods:[],stock:null,snaps:[],mult:{},corr:{},log:[],lastOrder:null,sup:{},orders:[],facts:[],changed:0,saved:0});
+const EMPTY=()=>({itemSup:{},learnedUpto:null,v:1,aliases:{},periods:[],stock:null,snaps:[],mult:{},corr:{},log:[],lastOrder:null,sup:{},orders:[],facts:[],changed:0,saved:0});
 let DB=EMPTY();
 const idb=()=>new Promise((ok,no)=>{try{const r=indexedDB.open('zakup-themart',2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('kv'))d.createObjectStore('kv');if(!d.objectStoreNames.contains('files'))d.createObjectStore('files')};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}catch(e){no(e)}});
 async function dbLoad(){try{const d=await idb();return await new Promise(ok=>{const q=d.transaction('kv').objectStore('kv').get('db');q.onsuccess=()=>ok(q.result||null);q.onerror=()=>ok(null)})}catch(e){try{return JSON.parse(localStorage.getItem('zk-db')||'null')}catch(_){return null}}}
@@ -580,13 +584,14 @@ function calc(){
   const SK={};for(const it in stData)SK[key(it)]=stData[it];
   const IG={};V.periods.forEach(q=>{const g=grpOf(q.file);for(const it in q.sales){const k=key(it);if(!IG[k])IG[k]=g}});
   if(V.stock&&V.stock.src)for(const k in V.stock.src)if(!IG[k])IG[k]=V.stock.src[k];
-  for(const k in names){const pk=PK(k);if(pk&&pk.grp)IG[k]=pk.grp;if(!IG[k])IG[k]=demo()?'ZARREZ':'БЕЗ ГРУППЫ'}
+  const IS=DB.itemSup||{};
+  for(const k in names){const pk=PK(k);if(pk&&pk.grp)IG[k]=pk.grp;if(IS[k])IG[k]=IS[k];if(!IG[k])IG[k]=demo()?'ZARREZ':'БЕЗ ГРУППЫ'}
   const linked=new Set(Object.keys(names));for(const k in names){const a=DB.aliases&&DB.aliases[k];if(a)linked.add(a)}
   const NODATA=new Set();
-  for(const k in PROD)if(!linked.has(k)){names[k]=String(PROD[k].name).split('\n')[0];IG[k]=PROD[k].grp||'БЕЗ ГРУППЫ';NODATA.add(k)}
+  for(const k in PROD)if(!linked.has(k)){names[k]=String(PROD[k].name).split('\n')[0];IG[k]=(DB.itemSup||{})[k]||PROD[k].grp||'БЕЗ ГРУППЫ';NODATA.add(k)}
   // магазины поставщика: те, что есть в его отчётах продаж; если продажи только по части филиалов — считаем только их
   const SG={};V.periods.forEach(q=>{const c={};for(const it in q.sales){const g=IG[key(it)];if(g)c[g]=(c[g]||0)+1}const g=Object.keys(c).sort((a,b)=>c[b]-c[a])[0]||grpOf(q.file);const set=SG[g]=SG[g]||new Set();(q.stores||[]).forEach(x=>{if(!isRC(x))set.add(x)})});
-  const SHC={};const shopsOf=g=>SHC[g]||(SHC[g]=SG[g]&&SG[g].size?shops.filter(x=>SG[g].has(x)):shops);
+  const SHC={};const shopsOf=g=>SHC[g]||(SHC[g]=(()=>{const st=supOf(g)&&supOf(g).stores;if(st&&st.length)return shops.filter(x=>st.includes(x));return SG[g]&&SG[g].size?shops.filter(x=>SG[g].has(x)):shops})());
   const items=Object.keys(names).filter(k=>!GEN||!GEN.groups||GEN.groups.includes(IG[k])).sort((a,b)=>names[a].localeCompare(names[b],'ru'));
   const NORM={};const Tof=g=>NORM[g]||(NORM[g]=normOf(g,p));
   const order=[],dist=[],trs=[],rcd=[],cov={},stEff={},rate={};
@@ -679,6 +684,14 @@ function kpi(){
     ['',String(zero),`товар продаётся, а в магазине ноль · ${fmt(dead)} шт лежат без продаж`]
   ].map(([c,b,s])=>`<div class="${c}"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
 }
+function minSumLine(){
+  // минимальный заказ поставщика: сумма по известным закупочным ценам
+  const G=GEN&&GEN.groups?GEN.groups:[];const out=[];
+  for(const g of G){const m=supOf(g)&&supOf(g).minSum;if(!m)continue;const L=res.order.filter(x=>x.o&&res.IG[x.k]===g);let sum=0,kn=0;L.forEach(x=>{const p=priceOf(x.k);if(p){sum+=p*x.o;kn++}});
+    if(!L.length)continue;if(!kn){out.push(`<span class="z">${esc(g)}: минимальный заказ ${money(m)} — цен нет, сумму не посчитать</span>`);continue}
+    const est=kn<L.length?sum/kn*L.length:sum;out.push(`<span class="${est<m?'err':'ok'}">${esc(g)}: заказ ≈ ${money(Math.round(est))}${kn<L.length?` (цены известны для ${kn} из ${L.length})`:''} — минимальный ${money(m)}${est<m?', не набран':', набран'}</span>`)}
+  return out.length?'<p class="sub">'+out.join('<br>')+'</p>':'';
+}
 function normLine(){
   const G=Object.entries(res.NORM||{}).filter(([g])=>!GEN||!GEN.groups||GEN.groups.includes(g));
   if(!G.length||G.every(([,n])=>!n.own))return `Норма запаса — ${res.T} дн. продаж на магазин (поставка ${res.p.lead} + цикл ${res.p.cycle} + страховой ${res.p.safe}).`;
@@ -731,6 +744,34 @@ function readiness(g,x){
   const lvl=L.some(z=>z[0]==='bad')?'bad':L.some(z=>z[0]==='warn')?'warn':'ok';
   return{lvl,L};
 }
+function dirBody(g){
+  const s0=supOf(g)||{},ro=DRV.on&&DRV.role==='viewer',dis=ro?'disabled':'',none=g==='БЕЗ ГРУППЫ';
+  const K=Object.keys(res.IG).filter(k=>res.IG[k]===g).sort((a,b)=>(res.names[a]||a).localeCompare(res.names[b]||b,'ru'));
+  const S=allSup(),shops=res.shops,auto=res.SG&&res.SG[g]?[...res.SG[g]]:[];
+  const inp=(f,l,t,ph)=>`<label>${l}<input type="${t||'text'}" data-df="${f}" value="${esc(s0[f]??'')}" placeholder="${esc(ph||'')}" ${dis}></label>`;
+  return `${none?'':`<h3>Реквизиты</h3><div class="dgrid">${inp('contact','Менеджер','text','Имя')}${inp('phone','Телефон или Telegram','text','+998…')}${inp('minSum','Минимальный заказ, сум','number','')}${inp('note','Заметка','text','например: заказ до 12:00')}</div>
+  <h3>Условия</h3><div class="dgrid"><div class="wd">${WDN.map((n,i)=>`<label><input type="checkbox" data-dd="${i+1}" ${(s0.days||[]).includes(i+1)?'checked':''} ${dis}>${n}</label>`).join('')}</div>${inp('lead','Привозят через, дней','number',res.p.lead)}${inp('period','Заказ на, дней продаж','number',s0.days&&s0.days.length?'до след. заказа':res.p.cycle)}${inp('safe','Страховой запас, дней','number',res.p.safe)}</div>
+  <h3>Магазины</h3><p class="sub">${st0(s0,auto,shops)}</p><div class="wd shops">${shops.map(x=>`<label><input type="checkbox" data-ds="${esc(x)}" ${(s0.stores||[]).includes(x)?'checked':''} ${dis}>${esc(short(x))}</label>`).join('')}</div>
+  ${ro?'':`<div class="row" style="margin:10px 0"><button data-dsave="${esc(g)}">Сохранить карточку</button>${K.length?'':`<button class="ghost" data-ddel="${esc(g)}">Удалить поставщика</button>`}</div>`}`}
+  <h3>Товары · ${K.length}</h3>${K.length?`<input type="search" class="dq" placeholder="Поиск товара у ${esc(none?'нераспределённых':g)}" style="min-height:40px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;font:inherit;width:100%;max-width:420px;margin:0 0 8px">
+  <div class="scroll"><table class="stack"><thead><tr><th>Товар</th><th>Кратность</th>${ro?'':'<th>Поставщик</th>'}</tr></thead><tbody>${K.map(k=>`<tr data-dn="${esc((res.names[k]||k).toLowerCase())}"><td>${esc(res.names[k]||k)}${(DB.itemSup||{})[k]?' <span class="z">· закреплён</span>':''}</td><td>${multInput(k,'o',(PK(k)&&PK(k).mult)||res.p.mult)}</td>${ro?'':`<td><select data-mv="${esc(k)}">${(none?['БЕЗ ГРУППЫ']:[]).concat(S).map(x=>`<option value="${esc(x)}"${x===g?' selected':''}>${esc(x==='БЕЗ ГРУППЫ'?'— выбрать —':x)}</option>`).join('')}</select></td>`}</tr>`).join('')}</tbody></table></div>`:'<p class="sub">Товаров пока нет — появятся после загрузки отчётов или справочника.</p>'}`;
+}
+function st0(s0,auto,shops){return (s0.stores&&s0.stores.length)?`Возит в ${s0.stores.length} магазинов из ${shops.length} — заказ, перемещения и распределение только по ним.`:`Не отмечено — магазины берутся из отчётов продаж${auto.length&&auto.length<shops.length?` (сейчас ${auto.length} из ${shops.length})`:' (сейчас все)'}. Отметьте, если поставщик возит только в часть магазинов.`}
+function dirBind(el,g){
+  el.querySelectorAll('.mi').forEach(i=>i.onchange=()=>{const k=i.dataset.k,v=Math.max(0,Math.round(+i.value||0));const m=DB.mult[k]=DB.mult[k]||{};if(v)m.o=v;else delete m.o;if(!m.o&&!m.d)delete DB.mult[k];dbPut();settingsSoon()});
+  el.querySelectorAll('[data-mv]').forEach(sel=>sel.onchange=async()=>{const k=sel.dataset.mv,to=sel.value;if(to==='БЕЗ ГРУППЫ')return;DB.itemSup=DB.itemSup||{};DB.itemSup[k]=to;dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}say(`✓ ${res.names[k]||k} → ${to}`,'ok');run()});
+  const q=el.querySelector('.dq');if(q)q.oninput=()=>{const v=q.value.trim().toLowerCase();el.querySelectorAll('[data-dn]').forEach(r=>r.hidden=!!v&&!r.dataset.dn.includes(v))};
+  const sv=el.querySelector('[data-dsave]');if(sv)sv.onclick=async()=>{
+    const o={...(supOf(g)||{})},num=f=>{const x=el.querySelector(`[data-df="${f}"]`).value;return x===''?null:Math.max(0,Math.round(+x))};
+    for(const f of ['contact','phone','note'])o[f]=el.querySelector(`[data-df="${f}"]`).value.trim()||undefined;
+    o.minSum=num('minSum');o.lead=num('lead');o.safe=num('safe');o.period=num('period');if(o.period===0)o.period=null;
+    o.days=[...el.querySelectorAll('[data-dd]:checked')].map(i=>+i.dataset.dd);o.stores=[...el.querySelectorAll('[data-ds]:checked')].map(i=>i.dataset.ds);
+    for(const f in o)if(o[f]==null||(Array.isArray(o[f])&&!o[f].length))delete o[f];
+    DB.sup=DB.sup||{};DB.sup[g]=o;dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}say('✓ Карточка '+g+' сохранена','ok');DIRO=g;run();
+  };
+  const dl=el.querySelector('[data-ddel]');if(dl)dl.onclick=async()=>{if(!confirm('Удалить поставщика '+g+' из справочника?'))return;delete DB.sup[g];dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}say('Поставщик '+g+' удалён','ok');run()};
+}
+let DIRO=null;
 const RDY={ok:'Готов к заказу',warn:'Заказ будет неточным',bad:'Не хватает отчётов'};
 let SQ='',SF='all';
 function supSearch(){
@@ -799,6 +840,15 @@ function overStock(r){
 }
 const multInput=(k,f,ph)=>`<input class="mi" data-k="${esc(k)}" data-f="${f}" type="number" min="1" inputmode="numeric" value="${(DB.mult[k]||{})[f]||''}" placeholder="${ph}" aria-label="Кратность">`;
 const views={
+  dir(){
+    const S=allSup(),ro=DRV.on&&DRV.role==='viewer',cnt={};for(const k in res.IG){const g=res.IG[k];cnt[g]=(cnt[g]||0)+1}
+    const none=Object.keys(res.IG).filter(k=>res.IG[k]==='БЕЗ ГРУППЫ').length;
+    return `<h2>Справочник поставщиков</h2><p class="sub">Одна карточка на поставщика: контакты, условия поставки, в какие магазины возит и какие товары его. Новые товары при загрузке закрепляются за поставщиком из окна подтверждения; перенести товар к другому поставщику можно здесь.</p>
+    ${ro?'':`<div class="row"><input type="text" id="dirNew" placeholder="Название нового поставщика" style="min-height:44px;border:2px solid var(--line);border-radius:12px;padding:0 12px;font:inherit;text-transform:uppercase"><button class="ghost" id="dirAdd">Добавить поставщика</button></div>`}
+    ${none?`<p class="sub err">${none} товаров без поставщика — откройте «Без поставщика» внизу и распределите.</p>`:''}
+    ${searchBar()}
+    <div class="hlp">${S.concat(none?['БЕЗ ГРУППЫ']:[]).map(g=>{const s0=supOf(g)||{},st=s0.stores||[];return `<details class="hl1 dir" data-sup="${esc(g)}" data-its="" data-lvl="ok" data-today="${todayGroups([g]).length?1:0}" data-dir="${esc(g)}"><summary><b>${esc(g==='БЕЗ ГРУППЫ'?'Без поставщика':g)}</b><span class="z">${cnt[g]||0} товаров</span><span class="z">${esc(schedText(g))}</span>${s0.contact||s0.phone?`<span class="z">${esc([s0.contact,s0.phone].filter(Boolean).join(' · '))}</span>`:''}${st.length?`<span class="z">${st.length} магазинов</span>`:''}</summary><div class="dirb"></div></details>`}).join('')}</div>`;
+  },
   help(){
     const {G,names}=supStats();if(!names.length)return `<h2>Помощник</h2><div class="empty">Загрузите отчёты остатков и продаж — помощник покажет, чего не хватает для точного заказа по каждому поставщику.</div>`;
     const tg=todayGroups(names),R=Object.fromEntries(names.map(g=>[g,readiness(g,G[g])]));
@@ -855,7 +905,7 @@ const views={
   order(){
     const all=$('view').dataset.all==='1',L=res.order.filter(x=>all||x.o),ndN=res.order.filter(x=>x.nd).length;
     const hasRC=res.order.some(x=>x.rc>0),hasPh=L.some(x=>PK(x.k)&&PK(x.k).url);
-    return `<h2>Заказ поставщику</h2>${Math.max(res.T,...res.order.map(x=>x.T||0))>45&&!Object.values(res.NORM||{}).some(n=>n.own)?`<p class="sub err">Норма запаса ${res.T} дн. — это срок поставки ${res.p.lead} + заказ раз в ${res.p.cycle} + страховой ${res.p.safe}. Для поставщика с поставкой раз в несколько дней это много: проверьте настройки выше.</p>`:''}<p class="sub">${normLine()}${hasRC?' Сначала нехватку закрывает склад (см. вкладку «Со склада»), потом перемещения между магазинами; заказывается только то, что осталось.':''} Кратность можно вписать прямо в таблице: заказ пересчитается сразу, а значение сохранится в память. Пустое поле — кратность по умолчанию (${res.p.mult}). ${res.p.tr?'Сначала учтены перемещения между магазинами.':''}</p>
+    return `<h2>Заказ поставщику</h2>${Math.max(res.T,...res.order.map(x=>x.T||0))>45&&!Object.values(res.NORM||{}).some(n=>n.own)?`<p class="sub err">Норма запаса ${res.T} дн. — это срок поставки ${res.p.lead} + заказ раз в ${res.p.cycle} + страховой ${res.p.safe}. Для поставщика с поставкой раз в несколько дней это много: проверьте настройки выше.</p>`:''}${minSumLine()}<p class="sub">${normLine()}${hasRC?' Сначала нехватку закрывает склад (см. вкладку «Со склада»), потом перемещения между магазинами; заказывается только то, что осталось.':''} Кратность можно вписать прямо в таблице: заказ пересчитается сразу, а значение сохранится в память. Пустое поле — кратность по умолчанию (${res.p.mult}). ${res.p.tr?'Сначала учтены перемещения между магазинами.':''}</p>
     <div class="scroll"><table class="stack"><thead><tr>${hasPh?'<th class="pc">Фото</th>':''}<th>Товар</th><th>Продажи/день</th><th>В магазинах</th>${hasRC?'<th>На РЦ</th>':''}<th>Дней запаса${hasRC?' с РЦ':''}</th><th>Не хватает в магазинах</th>${hasRC?'<th>Закроет склад</th>':''}<th>${res.p.tr?'Осталось после перемещений':'Осталось'}</th><th>Кратность</th><th>Заказ, шт</th></tr></thead><tbody>
     ${L.map(x=>`<tr>${hasPh?`<td class="pc">${imgCell(x.k)}</td>`:''}<td>${esc(x.it)}${x.nd?' <span class="z">· нет в отчётах 1С</span>':''}</td><td>${x.netD.toFixed(1)}</td><td>${fmt(x.net)}</td>${hasRC?`<td>${x.rc?fmt(x.rc):'·'}</td>`:''}<td>${isFinite(x.days)?fmt(x.days):'—'}</td><td>${fmt(x.need0)}</td>${hasRC?`<td class="${x.fromRC?'':'z'}">${x.fromRC?fmt(x.fromRC):'·'}</td>`:''}<td>${fmt(x.rem)}</td><td>${multInput(x.k,'o',(PK(x.k)&&PK(x.k).mult)||res.p.mult)}</td><td class="${x.o?'go':'z'}" data-oq="${esc(x.k)}">${fmt(x.o)}</td></tr>`).join('')||'<tr><td colspan="11">Заказывать нечего — запаса хватает.</td></tr>'}
     </tbody></table></div><button class="ghost more" id="tgAll">${all?'Только к заказу':'Показать все '+res.order.length+' позиций'}</button>${ndN?`<p class="sub" style="margin-top:12px">${ndN} товаров из справочника поставщика нет в отчётах 1С — ни продаж, ни остатков. Они видны в «Показать все» с пометкой «нет в отчётах 1С». Если товар в 1С называется иначе, свяжите его во вкладке «Сопоставление» — тогда программа посчитает по нему заказ.</p>`:''}`;
@@ -970,7 +1020,7 @@ const views={
 const on0=(id,f)=>{const e=document.getElementById(id);if(e)e.onclick=f};
 function show(){
   const mode=GEN?(GEN.factOnly?'fact':GEN.trOnly?'trm':'rep'):'learn';
-  const allow=mode==='learn'?['sum','help','learn','sup','dead','match','mul']:mode==='fact'?['fact']:mode==='trm'?[...(res.rcd.length?['rc']:[]),'tr','cov']:['order','dist',...(res.rcd.length?['rc']:[]),'tr','cov',...(res.facts.length?['fact']:[])];
+  const allow=mode==='learn'?['sum','help','learn','dir','sup','dead','match','mul']:mode==='fact'?['fact']:mode==='trm'?[...(res.rcd.length?['rc']:[]),'tr','cov']:['order','dist',...(res.rcd.length?['rc']:[]),'tr','cov',...(res.facts.length?['fact']:[])];
   if(!allow.includes(tab))tab=allow[0];
   document.querySelectorAll('[role=tab]').forEach(b=>b.hidden=!allow.includes(b.dataset.t));
   $('xl').hidden=mode==='learn';$('sent').hidden=mode!=='rep'||demo();$('sent').textContent=GEN&&GEN.sentAt?'✓ Заказ в истории':'Заказ отправлен поставщику';$('sent').disabled=!!(GEN&&GEN.sentAt)||(DRV.on&&DRV.role==='viewer');$('closeRep').hidden=mode==='learn';
@@ -1017,6 +1067,8 @@ function show(){
   on('deadXl',()=>{const L=deadStock();const a=[['Магазин','Товар','Остаток','Без продаж, дн.','Другие магазины продали','Сумма','Куда перебросить'],...L.map(x=>[short(x.s),x.it,x.st,x.win,x.net,x.val?Math.round(x.val):'',x.to.map(([t,q])=>short(t)+' — '+q).join('; ')])];const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=[{wch:16},{wch:44},{wch:9},{wch:10},{wch:12},{wch:12},{wch:40}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Залежавшийся товар');saveFile(`Залежавшийся товар ${stamp()}.xlsx`,XLSX.write(wb,{bookType:'xlsx',type:'array'}))});
   if($('tgBox')&&DRV.on)tgLoad();
   {const q=$('supQ');if(q){q.oninput=()=>{SQ=q.value;supSearch()};$('supF').onchange=e=>{SF=e.target.value;supSearch()};supSearch()}}
+  document.querySelectorAll('details[data-dir]').forEach(d=>{const g=d.dataset.dir;const fill=()=>{const b=d.querySelector('.dirb');if(!b.dataset.ok){b.innerHTML=dirBody(g);b.dataset.ok=1;dirBind(b,g)}};d.addEventListener('toggle',()=>{if(d.open)fill()});if(DIRO===g){d.open=true;fill();DIRO=null}});
+  on('dirAdd',async()=>{const g=grpClean($('dirNew').value);if(!grpOk(g)){say('Название — одно слово, минимум 3 буквы','err');return}if(allSup().includes(g)){say('Такой поставщик уже есть','err');return}DB.sup=DB.sup||{};DB.sup[g]={};dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}DIRO=g;say('✓ Поставщик '+g+' добавлен','ok');run()});
   document.querySelectorAll('[data-help]').forEach(a=>a.onclick=()=>{SQ=a.dataset.help;SF='all';tab='help';run();scrollTo({top:0})});
   document.querySelectorAll('[data-trg]').forEach(b=>b.onclick=()=>{const v=b.dataset.trg;const g=v==='*'?[...document.querySelectorAll('.card [data-gen]')].map(x=>x.dataset.gen):[v];GEN={groups:g,trOnly:true,at:Date.now()};tab='rc';run();say('');scrollTo({top:0})});
   on('tgAll',()=>{$('view').dataset.all=$('view').dataset.all==='1'?'0':'1';show()});
@@ -1136,6 +1188,13 @@ async function takeMany(files){
 let CF=null;
 const grpClean=v=>{const w=String(v||'').normalize('NFC').toUpperCase().trim().replace(/[_.\-()]+/g,' ').split(/\s+/).filter(Boolean);return w.join('·')};
 const grpOk=g=>!!g&&/[A-Za-zА-Яа-яЁё]{3,}/.test(g)&&!STOPW.test(g)&&grpOf(g)===g;
+function allSup(){return [...new Set([...Object.values((res&&res.IG)||{}),...Object.values(PROD).map(p=>p.grp),...Object.keys(DB.sup||{})].filter(g=>g&&g!=='БЕЗ ГРУППЫ'))].sort((a,b)=>a.localeCompare(b,'ru'))}
+function itemsDiff(o){
+  // новые товары (программа их ещё не знает) и товары, которые числятся у другого поставщика
+  const K=o.kind==='sales'?Object.keys(o.g.p.sales):o.kind==='stock'?Object.keys(o.g.p.data):[];let nw=[],other={};
+  for(const it of K){const k=key(it),g=(DB.itemSup||{})[k]||(PK(k)&&PK(k).grp)||(res&&res.IG&&res.IG[k]);if(!g||g==='БЕЗ ГРУППЫ')nw.push(k);else if(g!==o.grp)other[g]=(other[g]||0)+1}
+  return{nw,other};
+}
 function guessGrp(keys,fname){
   // поставщик по товарам, которые программа уже знает; иначе — по названию файла
   const c={};let n=0;for(const k of keys){n++;const pk=PK(k);const g=(pk&&pk.grp)||(res&&res.IG&&res.IG[k]);if(g&&g!=='БЕЗ ГРУППЫ')c[g]=(c[g]||0)+1}
@@ -1145,7 +1204,7 @@ function guessGrp(keys,fname){
 }
 const KN={stockA:'Остатки',stockB:'Остатки',salesA:'Продажи',salesB:'Продажи',fact:'Приходная накладная',mult:'Справочник кратностей',catalog:'Справочник поставщика'};
 function confirmUpload(items,bad){
-  const groups=[...new Set([...Object.values((res&&res.IG)||{}),...Object.values(PROD).map(p=>p.grp)].filter(g=>g&&g!=='БЕЗ ГРУППЫ'))].sort();
+  const groups=allSup();
   CF={items:items.map((g,i)=>{
     const o={i,g,on:true,kind:g.k.startsWith('sales')?'sales':g.k.startsWith('stock')?'stock':g.k};
     if(o.kind==='sales'){const K=Object.keys(g.p.sales).map(key);const x=guessGrp(K,g.name);o.grp=x.g;o.how=x.how;const d=datesFromName(g.name)||{};o.from=d.from||'';o.to=d.to||'';
@@ -1159,6 +1218,14 @@ function confirmUpload(items,bad){
   cfDraw();
 }
 function cfNote(o){
+  const r=cfNote0(o);if(r[0]==='err'||!['sales','stock'].includes(o.kind))return r;
+  const {nw,other}=itemsDiff(o),ex=[];
+  if(!allSup().includes(o.grp))ex.push(`Новый поставщик — добавлю в справочник`);
+  if(nw.length)ex.push(`${nw.length} новых товаров — закреплю за ${o.grp}`);
+  const ot=Object.entries(other);if(ot.length)ex.push(`${ot.reduce((a,x)=>a+x[1],0)} товаров уже числятся у ${ot.map(x=>x[0]).join(', ')} — останутся там (перенести можно в «Справочнике»)`);
+  return [r[0],[r[1],...ex].filter(Boolean).map(x=>x.replace(/\.$/,'')).join('. ')+'.'];
+}
+function cfNote0(o){
   const t=iso(new Date());
   if(o.kind==='sales'){
     if(!grpOk(o.grp))return['err','Впишите поставщика — одно слово, минимум 3 буквы'];
@@ -1207,12 +1274,14 @@ async function cfApply(){
   const wrong=L.filter(o=>cfNote(o)[0]==='err');
   if(wrong.length){say('Исправьте отмеченные красным: '+wrong.map(o=>o.g.name).join(', '),'err');return}
   const bad=CF.bad,items=[];
+  let isCh=false;
   for(const o of L){const g=o.g;
-    if(o.kind==='sales'||o.kind==='stock'){g.orig=g.name;g.name=cfName(o);g.kk=true}
+    if(o.kind==='sales'||o.kind==='stock'){const {nw}=itemsDiff(o);DB.itemSup=DB.itemSup||{};nw.forEach(k=>{DB.itemSup[k]=o.grp;isCh=true});DB.sup=DB.sup||{};if(!DB.sup[o.grp]){DB.sup[o.grp]={};isCh=true}g.orig=g.name;g.name=cfName(o);g.kk=true}
     if(o.kind==='catalog')g.p.grp=o.grp;
     items.push(g);
   }
   CF=null;cfDraw();if(!items.length){say('Ничего не выбрано');return}
+  if(isCh){dbPut();if(DRV.on&&DRV.role!=='viewer'){clearTimeout(setT);await saveSettings()}}
   for(const g of items)if(g.k==='catalog'&&!DRV.on){
     DB.products=DB.products||{};let ph=0;
     for(const it of g.p.items){const k=key(it.name);const o=DB.products[k]=DB.products[k]||{};o.name=it.name;o.grp=g.p.grp;if(it.mult)o.mult=it.mult;if(it.img){const t=await thumb(it.img);if(t){o.url=await blobURL(t);ph++}}}
@@ -1489,9 +1558,9 @@ async function driveSync(){
     FACTS=list.filter(f=>f.kind==='fact'&&MEMC[f.id]).map(f=>({id:f.id,name:f.name,created_at:f.created_at,p:MEMC[f.id].p}));priceRebuild();
     if(!up.facts.length){let nm=[];try{nm=JSON.parse(localStorage.getItem(FOPEN)||'[]')}catch(e){}const back=FACTS.filter(f=>nm.includes(f.name));if(back.length){up.facts=back.map(f=>({name:f.name,p:f.p,at:f.created_at}));if(!GEN){GEN={factOnly:true,at:Date.now()};tab='fact'}}}
     {const {data:od,error:e4}=await DRV.sb.from('zakup_orders').select('id,grp,items,created_at,created_by').gte('created_at',new Date(Date.now()-200*DAY).toISOString()).order('created_at');if(!e4)ORDERS=od||[]}
-    const {data:set,error:e3}=await DRV.sb.from('zakup_settings').select('mult,last_order,aliases,suppliers,learned').eq('id',1).maybeSingle();
+    const {data:set,error:e3}=await DRV.sb.from('zakup_settings').select('mult,last_order,aliases,suppliers,learned,item_sup').eq('id',1).maybeSingle();
     if(e3)throw e3;
-    rebuild(list.filter(f=>f.kind!=='fact'&&MEMC[f.id]).map(f=>({...MEMC[f.id],name:f.name,id:f.id})),{mult:(set&&set.mult)||{},lastOrder:set&&set.last_order,aliases:(set&&set.aliases)||{},sup:(set&&set.suppliers)||{},learned:set&&set.learned});
+    rebuild(list.filter(f=>f.kind!=='fact'&&MEMC[f.id]).map(f=>({...MEMC[f.id],name:f.name,id:f.id})),{mult:(set&&set.mult)||{},lastOrder:set&&set.last_order,aliases:(set&&set.aliases)||{},sup:(set&&set.suppliers)||{},learned:set&&set.learned,itemSup:(set&&set.item_sup)||{}});
     DRV.learned=set&&set.learned;
     DRV.busy=false;DRV.synced=Date.now();driveBar();run();
     if(DRV.role!=='viewer'&&!DRV.archiving)archiveOld();
@@ -1499,7 +1568,7 @@ async function driveSync(){
 }
 function rebuild(items,set){
   const keepFact=up.facts;
-  const keepProd=DB.products,keepAl=DB.aliases;DB=EMPTY();DB.mult=set.mult||{};DB.lastOrder=set.lastOrder||null;DB.aliases=set.aliases||keepAl||{};DB.sup=set.sup||{};if(!DRV.on&&keepProd)DB.products=keepProd;
+  const keepProd=DB.products,keepAl=DB.aliases;DB=EMPTY();DB.mult=set.mult||{};DB.lastOrder=set.lastOrder||null;DB.aliases=set.aliases||keepAl||{};DB.sup=set.sup||{};DB.itemSup=set.itemSup||{};if(!DRV.on&&keepProd)DB.products=keepProd;
   if(set.learned){DB.corr={...(set.learned.corr||{})};DB.log=(set.learned.log||[]).slice();DB.learnedUpto=set.learned.upto||null}
   ingest(items,true);
   up.facts=keepFact;
@@ -1535,7 +1604,7 @@ let setT=null;
 function settingsSoon(){clearTimeout(setT);setT=setTimeout(saveSettings,1500)}
 async function saveSettings(){
   if(!DRV.on||DRV.role==='viewer')return;
-  const {error}=await DRV.sb.from('zakup_settings').update({mult:DB.mult,last_order:DB.lastOrder,aliases:DB.aliases||{},suppliers:DB.sup||{},updated_at:new Date().toISOString()}).eq('id',1);
+  const {error}=await DRV.sb.from('zakup_settings').update({mult:DB.mult,last_order:DB.lastOrder,aliases:DB.aliases||{},suppliers:DB.sup||{},item_sup:DB.itemSup||{},updated_at:new Date().toISOString()}).eq('id',1);
   if(error)say('Кратности не сохранились в базу: '+driveMsg(error),'err');
 }
 const XLM='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -1582,7 +1651,7 @@ async function driveTake(items,bad){
   DRV.busy=false;
   if(touched){
     const items2=DRV.files.filter(f=>!f.archived&&f.kind!=='fact'&&MEMC[f.id]).map(f=>({...MEMC[f.id],name:f.name,id:f.id}));
-    rebuild(items2,{mult:DB.mult,lastOrder:DB.lastOrder,aliases:DB.aliases,sup:DB.sup,learned:DRV.learned});
+    rebuild(items2,{mult:DB.mult,lastOrder:DB.lastOrder,aliases:DB.aliases,sup:DB.sup,learned:DRV.learned,itemSup:DB.itemSup});
     const upd=new Set(items.filter(g=>g.k.startsWith('sales')).map(g=>{const d=datesFromName(g.name);return d&&d.from+'|'+d.to}));
     const learned=DB.log.filter(e=>e.acc!=null&&upd.has(e.from+'|'+e.to)).map(e=>`${ru(e.from)}–${ru(e.to)}: точность прогноза ${Math.round(e.acc*100)}%`);
     if(learned.length)out.push('обучение: '+learned.join(', '));
@@ -1601,7 +1670,7 @@ async function driveDelete(name){
   if(error){say(driveMsg(error),'err');return}
   if(o&&o.storage_path)DRV.sb.storage.from(BUCKET).remove([o.storage_path]);
   delete MEMC[f.id];DRV.files=DRV.files.filter(x=>x!==f);
-  rebuild(DRV.files.filter(x=>!x.archived&&x.kind!=='fact'&&MEMC[x.id]).map(x=>({...MEMC[x.id],name:x.name,id:x.id})),{mult:DB.mult,lastOrder:DB.lastOrder,aliases:DB.aliases,sup:DB.sup,learned:DRV.learned});
+  rebuild(DRV.files.filter(x=>!x.archived&&x.kind!=='fact'&&MEMC[x.id]).map(x=>({...MEMC[x.id],name:x.name,id:x.id})),{mult:DB.mult,lastOrder:DB.lastOrder,aliases:DB.aliases,sup:DB.sup,learned:DRV.learned,itemSup:DB.itemSup});
   driveBar();say(`✓ ${name} удалён из базы`,'ok');run();
 }
 
