@@ -256,7 +256,8 @@ tr.route td{background:var(--card);font-weight:600;text-align:left}
   <button role="tab" data-t="mul">Кратности</button>
   <span class="sp"></span>
   <button id="sent" class="ghost">Заказ отправлен</button>
-  <button id="trDone" class="ghost">Перемещение выполнено</button>
+  <button id="rcDone" class="ghost" title="Отгрузка со склада по магазинам выполнена — запишется на того, кто нажал (обычно Анна)">Отгрузка со склада выполнена</button>
+  <button id="trDone" class="ghost" title="Перемещения между магазинами выполнены — запишутся на того, кто нажал (обычно Яна)">Перемещение между магазинами выполнено</button>
   <button id="xl">Скачать Excel</button>
  </div>
  <div id="view"></div>
@@ -816,30 +817,30 @@ async function bossLoad(){
       DRV.sb.from('zakup_points').select('points').eq('id',1).maybeSingle(),
       DRV.sb.from('zakup_team').select('email,role')]);
     for(const r of [A,O,P,T])if(r.error)throw r.error;
-    const pt={goal:90,max:100,fact:1,plans:{},...((P.data&&P.data.points)||{})};pt.plans=pt.plans||{};
+    const pt={goal:90,max:100,fact:1,rc:0.1,plans:{},...((P.data&&P.data.points)||{})};pt.plans=pt.plans||{};
     const U={};const u=e=>U[e]=U[e]||{e,ord:0,ordPos:0,ordQty:0,tr:0,trPos:0,trQty:0,rc:0,rcPos:0,rcQty:0,fact:0,factPos:0,factQty:0};
     const team=(T.data||[]).filter(t=>t.role!=='viewer');team.forEach(t=>u(t.email));
     (O.data||[]).forEach(o=>{const x=u(o.created_by),it=Object.values(o.items||{});x.ord++;x.ordPos+=it.length;x.ordQty+=it.reduce((a,v)=>a+(v.q||0),0)});
     (A.data||[]).forEach(a=>{const x=u(a.created_by);if(a.kind==='transfer'){x.tr+=a.units;x.trPos+=a.positions;x.trQty+=+a.qty}else if(a.kind==='rc'){x.rc+=a.units;x.rcPos+=a.positions;x.rcQty+=+a.qty}else if(a.kind==='fact'){x.fact+=a.units;x.factPos+=a.positions;x.factQty+=+a.qty}});
     // баллы: норма месяца = 90 (премия); перевыполнение и накладные — сверху, но не больше 100; без нормы — меньше 90
     const MET={orders:['Заказы поставщикам',x=>x.ord,'заказов'],ordpos:['Позиции в заказах',x=>x.ordPos,'позиций'],trpos:['Позиции в перемещениях',x=>x.trPos,'позиций'],trrc:['Позиции: перемещения + со склада',x=>x.trPos+x.rcPos,'позиций']};
-    const score=x=>{const pl=pt.plans[x.e];if(!pl||!pl.norm||!MET[pl.metric])return null;const done=MET[pl.metric][1](x),main=pt.goal*done/pl.norm,extra=x.fact*(pt.fact||0);let v=main+extra;if(done<pl.norm)v=Math.min(v,pt.goal-0.1);return{done,norm:pl.norm,met:MET[pl.metric],main,extra,v:Math.min(pt.max,Math.round(v*10)/10)}};
+    const score=x=>{const pl=pt.plans[x.e];if(!pl||!pl.norm||!MET[pl.metric])return null;const done=MET[pl.metric][1](x),main=pt.goal*done/pl.norm,extra=x.fact*(pt.fact||0)+x.rcPos*(pt.rc||0);let v=main+extra;if(done<pl.norm)v=Math.min(v,pt.goal-0.1);return{done,norm:pl.norm,met:MET[pl.metric],main,extra,v:Math.min(pt.max,Math.round(v*10)/10)}};
     const L=Object.values(U).filter(x=>pt.plans[x.e]||x.ord||x.tr||x.rc||x.fact).sort((a,b)=>((score(b)||{v:-1}).v)-((score(a)||{v:-1}).v));
     const today=new Date(),isCur=m===iso(today).slice(0,7),dim=new Date(+m.slice(0,4),+m.slice(5),0).getDate(),day=isCur?today.getDate():dim;
     box.innerHTML=`<div class="boss">${L.map(x=>{const sc=score(x),p=sc?sc.v:null,pc=sc?Math.min(100,Math.round(p/pt.max*100)):0,gp=Math.round(pt.goal/pt.max*100),fc=sc&&isCur&&day<dim?Math.round(sc.done/day*dim):null;
       return `<div class="bcard${p!=null&&p>=pt.goal?' win':''}"><div class="bh"><b>${esc(who(x.e))}</b><span>${esc(x.e)}</span></div>
       ${sc?`<div class="bp"><b>${p}</b><span>из ${pt.max} баллов${p>=pt.goal?' · премия ✓':` · премия от ${pt.goal}`}</span></div>
       <div class="pbar"><i style="width:${pc}%"></i><u style="left:${gp}%"></u></div>
-      <div class="bn">${esc(sc.met[0])}: <b>${fmt(sc.done)} из ${fmt(sc.norm)}</b> ${sc.met[2]}${sc.done>=sc.norm?' · норма выполнена':` · осталось ${fmt(sc.norm-sc.done)}`}${fc!=null?` · при нынешнем темпе к концу месяца ≈ ${fmt(fc)}`:''}${sc.extra?` · +${Math.round(sc.extra*10)/10} за накладные`:''}</div>`:`<div class="bn">Норма не задана — баллы не считаются. Задайте ниже.</div>`}
+      <div class="bn">${esc(sc.met[0])}: <b>${fmt(sc.done)} из ${fmt(sc.norm)}</b> ${sc.met[2]}${sc.done>=sc.norm?' · норма выполнена':` · осталось ${fmt(sc.norm-sc.done)}`}${fc!=null?` · при нынешнем темпе к концу месяца ≈ ${fmt(fc)}`:''}${sc.extra?` · +${Math.round(sc.extra*10)/10} за накладные и склад (засчитываются после нормы)`:''}</div>`:`<div class="bn">Норма не задана — баллы не считаются. Задайте ниже.</div>`}
       <table><tbody>
       <tr><td>Заказы поставщикам</td><td><b>${x.ord}</b></td><td>${fmt(x.ordPos)} поз. · ${fmt(x.ordQty)} шт</td></tr>
       <tr><td>Перемещения</td><td><b>${x.tr}</b> маршр.</td><td>${fmt(x.trPos)} поз. · ${fmt(x.trQty)} шт</td></tr>
       <tr><td>Со склада</td><td><b>${x.rc}</b> маг.</td><td>${fmt(x.rcPos)} поз. · ${fmt(x.rcQty)} шт</td></tr>
       <tr><td>Накладные разнесены</td><td><b>${x.fact}</b></td><td>${fmt(x.factPos)} поз. · ${fmt(x.factQty)} шт</td></tr>
       </tbody></table></div>`}).join('')}</div>
-    <h3>Нормы и баллы</h3><p class="sub">Выполнила месячную норму — ${pt.goal} баллов, это премия. Меньше нормы — меньше ${pt.goal}, премии нет, даже с дополнительными баллами. Перевыполнение нормы и разнесённые накладные добавляют баллы сверху, но не больше ${pt.max}. Менять может только руководитель.</p>
+    <h3>Нормы и баллы</h3><p class="sub">Выполнила месячную норму — ${pt.goal} баллов, это премия. Меньше нормы — меньше ${pt.goal}, премии нет, даже с дополнительными баллами. Перевыполнение нормы, разнесённые накладные и отгрузки со склада добавляют баллы сверху, но не больше ${pt.max}. Менять может только руководитель.</p>
     <div class="scroll"><table class="stack"><thead><tr><th>Сотрудник</th><th>Что считаем</th><th>Норма в месяц</th></tr></thead><tbody>${team.map(t=>{const pl=pt.plans[t.email]||{};return `<tr data-pl="${esc(t.email)}"><td>${esc(who(t.email))} <span class="z">${esc(t.email)}</span></td><td><select data-plm><option value="">— не считать —</option>${Object.entries(MET).map(([k,v])=>`<option value="${k}"${pl.metric===k?' selected':''}>${v[0]}</option>`).join('')}</select></td><td><input type="number" min="1" data-pln value="${pl.norm||''}" style="width:110px;min-height:38px;border:1.5px solid var(--line);border-radius:8px;padding:0 8px"></td></tr>`}).join('')}</tbody></table></div>
-    <div class="dgrid" id="bossPts"><label>Премия при, баллов<input type="number" min="1" data-pt="goal" value="${pt.goal}"></label><label>Максимум, баллов<input type="number" min="1" data-pt="max" value="${pt.max}"></label><label>За разнесённую накладную<input type="number" step="0.1" min="0" data-pt="fact" value="${pt.fact}"></label><button id="bossSave">Сохранить нормы и баллы</button></div>
+    <div class="dgrid" id="bossPts"><label>Премия при, баллов<input type="number" min="1" data-pt="goal" value="${pt.goal}"></label><label>Максимум, баллов<input type="number" min="1" data-pt="max" value="${pt.max}"></label><label>За разнесённую накладную<input type="number" step="0.1" min="0" data-pt="fact" value="${pt.fact}"></label><label>За позицию отгрузки со склада<input type="number" step="0.05" min="0" data-pt="rc" value="${pt.rc}"></label><button id="bossSave">Сохранить нормы и баллы</button></div>
     <h3>Журнал · ${['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'][+m.slice(5)-1]} ${m.slice(0,4)}</h3>${(A.data||[]).length||(O.data||[]).length?`<div class="scroll"><table class="stack"><thead><tr><th>Когда</th><th>Кто</th><th>Что</th><th>Поставщик</th><th>Объём</th><th></th></tr></thead><tbody>
       ${[...(A.data||[]).map(a=>({t:a.created_at,e:a.created_by,w:{transfer:'Перемещение',rc:'Со склада',fact:'Накладная'}[a.kind],g:a.grp,v:`${a.units} ${a.kind==='transfer'?'маршр.':a.kind==='rc'?'маг.':'шт'} · ${a.positions} поз. · ${fmt(+a.qty)} шт`,id:a.id,tb:'zakup_actions'})),
          ...(O.data||[]).map(o=>{const it=Object.values(o.items||{});return{t:o.created_at,e:o.created_by,w:'Заказ',g:o.grp,v:`${it.length} поз. · ${fmt(it.reduce((a,v)=>a+(v.q||0),0))} шт`,id:o.id,tb:'zakup_orders'}})]
@@ -1108,7 +1109,7 @@ function show(){
   const allow=mode==='learn'?['sum',...(DRV.on&&DRV.role==='admin'?['boss']:[]),'help','learn','dir','sup','dead','match','mul']:mode==='fact'?['fact']:mode==='trm'?[...(res.rcd.length?['rc']:[]),'tr','cov']:['order','dist',...(res.rcd.length?['rc']:[]),'tr','cov',...(res.facts.length?['fact']:[])];
   if(!allow.includes(tab))tab=allow[0];
   document.querySelectorAll('[role=tab]').forEach(b=>b.hidden=!allow.includes(b.dataset.t));
-  $('xl').hidden=mode==='learn';$('sent').hidden=mode!=='rep'||demo();$('sent').textContent=GEN&&GEN.sentAt?'✓ В истории':'Заказ отправлен';$('sent').title='Отметить, что заказ отправлен поставщику: он попадёт в историю и в работу сотрудника';$('sent').disabled=!!(GEN&&GEN.sentAt)||(DRV.on&&DRV.role==='viewer');$('trDone').hidden=mode!=='trm'||demo()||!DRV.on;$('trDone').textContent=GEN&&GEN.doneAt?'✓ Записано в работу':'Перемещение выполнено';$('trDone').disabled=!!(GEN&&GEN.doneAt)||(DRV.on&&DRV.role==='viewer')||!(res.trs.length||res.rcd.length);$('closeRep').hidden=mode==='learn';
+  $('xl').hidden=mode==='learn';$('sent').hidden=mode!=='rep'||demo();$('sent').textContent=GEN&&GEN.sentAt?'✓ В истории':'Заказ отправлен';$('sent').title='Отметить, что заказ отправлен поставщику: он попадёт в историю и в работу сотрудника';$('sent').disabled=!!(GEN&&GEN.sentAt)||(DRV.on&&DRV.role==='viewer');$('trDone').hidden=mode!=='trm'||demo()||!DRV.on||!res.trs.length;$('trDone').textContent=GEN&&GEN.trDoneAt?'✓ Перемещение записано':'Перемещение между магазинами выполнено';$('trDone').disabled=!!(GEN&&GEN.trDoneAt)||(DRV.on&&DRV.role==='viewer');$('rcDone').hidden=mode!=='trm'||demo()||!DRV.on||!res.rcd.length;$('rcDone').textContent=GEN&&GEN.rcDoneAt?'✓ Отгрузка записана':'Отгрузка со склада выполнена';$('rcDone').disabled=!!(GEN&&GEN.rcDoneAt)||(DRV.on&&DRV.role==='viewer');$('closeRep').hidden=mode==='learn';
   $('kpiSec').hidden=mode==='learn';$('parSec').hidden=mode==='learn';
   if(mode!=='learn'){const t=new Date(GEN.at);$('repHead').innerHTML=`<b>${mode==='fact'?'Распределение прихода':mode==='trm'?'Перемещения между магазинами':'Заказ'}</b><span>${mode==='fact'?esc([...new Set(res.facts.map(F=>F.sup).filter(Boolean))].join(', ')):'Поставщики: '+esc(GEN.groups.join(', '))} · сформирован ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}</span>`}
   document.querySelectorAll('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
@@ -1134,11 +1135,13 @@ function show(){
     DB.sup=DB.sup||{};const o={days,lead:v('lead'),safe:v('safe'),period:v('period')};if(o.period===0)o.period=null;if(!days.length&&o.lead==null&&o.safe==null&&o.period==null)delete DB.sup[g];else DB.sup[g]=o;
     dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}say('✓ График '+g+' сохранён','ok');run();
   });
+  on('rcDone',async()=>{
+    if(GEN.rcDoneAt||!res.rcd.length)return;const g=(GEN.groups||[]).join(', '),st=new Set();let q=0;res.rcd.forEach(x=>{for(const s in x.give){st.add(s);q+=x.give[s]}});
+    if(await logAction('rc',{grp:g,positions:res.rcd.length,qty:q,units:st.size})){GEN.rcDoneAt=Date.now();say('✓ Отгрузка со склада записана в выполненную работу','ok');show()}
+  });
   on('trDone',async()=>{
-    if(GEN.doneAt)return;const g=(GEN.groups||[]).join(', ');let ok=true;
-    if(res.rcd.length){const st=new Set();let q=0;res.rcd.forEach(x=>{for(const s in x.give){st.add(s);q+=x.give[s]}});ok=await logAction('rc',{grp:g,positions:res.rcd.length,qty:q,units:st.size})&&ok}
-    if(res.trs.length){const rt=new Set(res.trs.map(t=>t.from+'→'+t.to));ok=await logAction('transfer',{grp:g,positions:new Set(res.trs.map(t=>t.it)).size,qty:res.trs.reduce((a,t)=>a+t.q,0),units:rt.size})&&ok}
-    if(ok){GEN.doneAt=Date.now();say('✓ Перемещение записано в выполненную работу','ok');show()}
+    if(GEN.trDoneAt||!res.trs.length)return;const g=(GEN.groups||[]).join(', '),rt=new Set(res.trs.map(t=>t.from+'→'+t.to));
+    if(await logAction('transfer',{grp:g,positions:new Set(res.trs.map(t=>t.it)).size,qty:res.trs.reduce((a,t)=>a+t.q,0),units:rt.size})){GEN.trDoneAt=Date.now();say('✓ Перемещение между магазинами записано в выполненную работу','ok');show()}
   });
   on('sent',async()=>{if(!res.order.some(x=>x.o)){say('Заказ пустой — сохранять нечего','err');return}const items={};res.order.forEach(x=>{if(x.o)items[x.k]=x.o});DB.lastOrder={date:iso(new Date()),items};dbPut();await saveOrders()});
   on('bkp',async()=>{
