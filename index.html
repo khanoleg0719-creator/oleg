@@ -1185,7 +1185,7 @@ const views={
   },
   trset(){
     const {names}=supStats(),D=(DB.trset&&DB.trset.def)||{},SS=(DB.trset&&DB.trset.sup)||{},ro=DRV.on&&DRV.role==='viewer',dis=ro?'disabled':'',p=res.p;
-    const inp=(a,f,v,ph)=>`<input type="number" min="${f==='min'?1:0}" ${a} data-tf="${f}" value="${v??''}" placeholder="${esc(ph)}" ${dis} style="width:110px;min-height:40px;border:1.5px solid var(--line);border-radius:8px;padding:0 8px;background:var(--bg);color:var(--ink)">`;
+    const inp=(a,f,v,ph)=>`<input type="number" min="${f==='min'?1:0}" ${a} data-tf="${f}" value="${v??''}" placeholder="${esc(ph)}" ${dis} style="width:160px;min-height:40px;border:1.5px solid var(--line);border-radius:8px;padding:0 8px;background:var(--bg);color:var(--ink)">`;
     const own=g=>{const x=SS[g]||{};return x.off||['to','max','min'].some(f=>x[f]!=null&&x[f]!=='')};
     return `<h2>Настройки перемещений</h2><p class="sub">Только для перемещений между магазинами. График заказов, норма заказа и отгрузка со склада от них не меняются; заказ лишь учитывает готовые перемещения — что перевезут между магазинами, заказывать не нужно. Сначала общие настройки для всех поставщиков; ниже можно задать другие для отдельных поставщиков или исключить поставщика из перемещений. Пустое поле — берётся общее.</p>
     <h3>Для всех поставщиков</h3>
