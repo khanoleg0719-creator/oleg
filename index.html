@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#04140d);--ink:light-dark(#0b0b0b,#eaf5ef);--mute:light-dark(#5b615e,#9fb3a8);--em:#00a86b;--emd:light-dark(#00804f,#3fd39a);--pk:light-dark(#ffd6e0,#4a2531);--line:light-dark(#e3e6e4,#1d3a2c);--card:light-dark(#f6f8f7,#0a2218)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#151515);--page:light-dark(#f6f6f3,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#5e5e5e,#a6a6a6);--em:#FCC92B;--on-em:#111;--emd:light-dark(#1d7a46,#5fd38a);--warn:light-dark(#b45309,#f59e0b);--pk:light-dark(#fff1bf,#3a3110);--line:light-dark(#e6e6e2,#2b2b2b);--card:light-dark(#fafaf8,#1c1c1c);--side:#111}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
@@ -24,7 +24,7 @@ th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;whit
 th:first-child,td:first-child{text-align:left;white-space:normal;min-width:220px}
 @media(max-width:600px){th:first-child,td:first-child{min-width:150px}}
 th{font-weight:600;color:var(--mute);font-size:13px;background:var(--bg)}
-header.bar{background:var(--em);color:#fff;position:sticky;top:0;z-index:20}
+header.bar{background:var(--em);color:var(--on-em);position:sticky;top:0;z-index:20}
 header.bar .wrap{width:100%;display:flex;align-items:center;gap:10px;min-height:56px;flex-wrap:wrap;padding-block:6px}
 header.bar .logo{font-size:20px;font-weight:800}
 header.bar .sp{flex:1}
@@ -34,7 +34,7 @@ header.bar #drv .ok{color:#fff}
 header.bar #drv .err{color:#ffe3e8}
 section.up{padding-top:18px}
 .drop1{display:grid;gap:4px;border:2px dashed var(--em);border-radius:14px;padding:18px 20px;cursor:pointer;background:var(--card)}
-.drop1:hover,.drop1.on{background:light-dark(#e9f7f0,#0d2d20)}
+.drop1:hover,.drop1.on{background:light-dark(#fff8dc,#2a2410)}
 .drop1 b{font-size:18px;color:var(--emd)}
 .drop1 span{font-size:14px;color:var(--mute)}
 .drop1 input{position:absolute;opacity:0;width:1px;height:1px}
@@ -43,13 +43,61 @@ section.up{padding-top:18px}
 #msg:empty{display:none}
 #msg details summary{cursor:pointer}
 #msg details div{margin-top:6px;line-height:1.7}
+
+#app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+#side{background:var(--side);color:#e8e8e8;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px;padding:18px 12px;overflow-y:auto}
+#side .lg{display:flex;align-items:flex-end;gap:8px;padding:0 8px 18px}#side .lg img{height:26px;width:auto}#side .lg span{font-size:13px;color:#9a9a9a;letter-spacing:.04em}
+#nav{display:grid;gap:2px}
+#nav button{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;border:0;border-radius:10px;background:transparent;color:#d6d6d6;font-weight:600;padding:0 12px;text-align:left}
+#nav button:hover{background:#222}
+#nav button[aria-current=page]{background:var(--em);color:#111}
+#nav svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#nav .nb{margin-left:auto;min-width:22px;height:22px;border-radius:11px;background:#e5484d;color:#fff;font-size:12px;display:grid;place-items:center;padding:0 6px}
+#nav button[aria-current=page] .nb{background:#111;color:var(--em)}
+#side .sf{margin-top:auto;display:grid;gap:8px;padding:12px 4px 0;border-top:1px solid #2a2a2a;font-size:13px}
+#side .sf #drv{display:grid;gap:6px;color:#bdbdbd}#side .sf #drv b{color:#fff}
+#side .sf button{min-height:34px;font-size:13px;padding:0 10px;border:1px solid #3a3a3a;background:transparent;color:#d6d6d6;justify-self:start}
+#side .sf .ok{color:#7ddc9f}#side .sf .err{color:#ff9aa2}
+#main{background:var(--page);min-width:0}
+.topb{background:var(--bg);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+.topb .wrap{display:flex;align-items:center;gap:12px;min-height:64px}
+.topb h1{font-size:24px}
+section.up{padding-top:14px}
+.drop1{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;border:2px dashed var(--line);border-radius:14px;padding:12px 16px;cursor:pointer;background:var(--bg)}
+.drop1 b{font-size:16px;color:var(--on-em)!important;background:var(--em);padding:8px 16px;border-radius:10px}
+.drop1 span{font-size:14px;color:var(--mute)}
+.topb .sp{flex:1}.topb .drop1{border:0;padding:0;background:none}.topb .drop1 span{display:none}.topb .drop1 b{padding:10px 18px;font-size:15px}
+body.dragon #main::after{content:'Отпустите файлы — программа сама разберёт';position:fixed;inset:12px 12px 12px 244px;border:3px dashed var(--em);border-radius:18px;background:light-dark(rgba(255,248,220,.92),rgba(42,36,16,.92));display:grid;place-items:center;font-size:24px;font-weight:800;z-index:60;pointer-events:none}
+.tabs .step{font-size:12px;opacity:.7;margin-right:6px}
+#view{padding-bottom:40px}
+.hk{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:0 0 20px}
+.hk>div{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:4px}
+.hk span{font-size:14px;color:var(--mute)}.hk b{font-size:26px;font-weight:800}.hk b small{font-size:14px;color:var(--mute);font-weight:600}
+.hk .bad b{color:#c0172b}.hk .warnc b{color:var(--warn)}.hk .okc b{color:var(--emd)}
+.hk i{display:block;height:6px;border-radius:3px;background:var(--line);overflow:hidden}.hk i u{display:block;height:6px;background:var(--em)}
+.hsec{margin:0 0 22px}.hsec>h3{margin:0 0 10px;font-size:18px}
+.hgreet{margin:0 0 16px}.hgreet h2{font-size:26px}.hgreet p{margin:4px 0 0;color:var(--mute)}
+.lst{background:var(--bg);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.lst>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:11px 14px;border-top:1px solid var(--line)}.lst>div:first-child{border-top:0}
+.lst b{min-width:120px}.lst span{font-size:14px;color:var(--mute);flex:1}.lst span.err{color:#c0172b}.lst span.warnc{color:var(--warn)}.lst span.okc{color:var(--emd)}
+.lst .dot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--line)}.dot.ok{background:#2f9e5b}.dot.warn{background:#e07b00}.dot.bad{background:#e5484d}
+button.pri{background:var(--em);border-color:var(--em);color:#111}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.cal>div{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px;min-height:92px;display:grid;align-content:start;gap:4px}
+.cal>div.td{border:2px solid var(--em)}.cal>div.past{opacity:.75}.cal>div.off{background:transparent}
+.cal .d{font-size:13px;color:var(--mute);font-weight:600}.cal>div.td .d{color:var(--ink)}
+.cal .c{font-size:13px;padding:3px 7px;border-radius:7px;background:var(--card);border:1px solid var(--line);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal .c.done{background:light-dark(#e3f5ec,#0d2d20);border-color:transparent;color:var(--emd)}.cal .c.miss{background:light-dark(#fde7ea,#3a1016);border-color:transparent;color:#c0172b}.cal .c.mv{border-style:dashed}
+.calh{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;font-size:12px;color:var(--mute);margin:0 0 4px;text-align:center}
+.lgd{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mute);margin:8px 0 0}.lgd i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+@media(max-width:900px){#app{grid-template-columns:1fr}#side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center}#nav{grid-auto-flow:column;overflow-x:auto}#side .sf{display:none}.cal{grid-template-columns:repeat(2,1fr)}.calh{display:none}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 
 <style>
-.top{background:var(--em);color:#fff;padding:28px 0 0}
+.top{background:var(--em);color:var(--on-em);padding:28px 0 0}
 .top h1{font-size:clamp(32px,5vw,48px)}
 .top p{margin:8px 0 22px;max-width:64ch;opacity:.92}
 .load{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;padding-bottom:22px}
@@ -87,16 +135,18 @@ section.up{padding-top:18px}
 .pend input{min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);color:var(--ink)}
 .pend p{margin:0 0 10px}
 </style>
-<header class="bar"><div class="wrap"><b class="logo">Закуп theMart</b><span class="sp"></span><span id="drv" hidden></span><button class="ghost sm" id="bSave">Сохранить базу в файл</button></div></header>
+<div id="app"><aside id="side"><div class="lg"><img src="data:image/png;base64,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" alt="theMart"><span>Закуп</span></div><nav id="nav"></nav><div class="sf"><span id="drv" hidden></span><button class="ghost sm" id="bSave">Сохранить базу в файл</button></div></aside>
+<main id="main">
+<div class="topb"><div class="wrap"><h1 id="secTitle">Главная</h1><span class="sp"></span><label class="drop1" id="dAll" title="Можно перетащить файлы прямо на страницу"><input type="file" id="fAll" accept=".xlsx,.xls" multiple><b>＋ Загрузить отчёты</b><span>Остатки, продажи, накладные из 1С — можно несколько сразу или просто перетащите файлы на страницу. Программа сама разберёт.</span></label></div></div>
 <section class="wrap up">
- <label class="drop1" id="dAll"><input type="file" id="fAll" accept=".xlsx,.xls" multiple><b>＋ Загрузить файлы</b><span>Перетащите сюда отчёты 1С (остатки, продажи), приходную накладную или справочник поставщика. Можно несколько сразу — программа сама разберёт.</span></label>
+
  <p id="memText" class="memt"></p><div id="msg"></div>
  <div id="cfm" class="cfm" hidden></div>
  <div hidden><label id="dStock"><input type="file" id="fStock"><span id="nStock"></span></label><label id="dSales"><input type="file" id="fSales"><span id="nSales"></span></label><label id="dFact"><input type="file" id="fFact"><span id="nFact"></span></label></div>
 </section>
 
 <style>
-#login,#newpass{position:fixed;inset:0;z-index:50;background:var(--em);display:grid;place-items:center;padding:20px}
+#login,#newpass{position:fixed;inset:0;z-index:50;background:var(--side);display:grid;place-items:center;padding:20px}
 #login[hidden],#newpass[hidden]{display:none}
 #login form,#newpass form{background:var(--bg);color:var(--ink);border-radius:18px;padding:28px;width:min(420px,100%);display:grid;gap:14px}
 #login h2,#newpass h2{font-size:30px}
@@ -151,7 +201,8 @@ section.up{padding-top:18px}
 .tabs button{background:transparent;color:var(--ink);border-color:var(--line);padding:0 14px;min-height:40px;font-size:15px}
 .tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .tabs .sp{flex:1}
-.tabs #xl{background:var(--em);border-color:var(--em);color:#fff}
+.tabs #xl{background:var(--em);border-color:var(--em);color:var(--on-em)}
+.tabs{border-bottom:1px solid var(--line);margin-bottom:16px}.tabs [role=tab]{border-color:transparent;color:var(--mute);font-weight:600}.tabs [role=tab][aria-selected=true]{color:var(--bg);border-color:var(--ink)}.tabs.one [role=tab]{display:none}.tabs.one{border-bottom:0;padding:6px 0 0}.tabs #closeRep{border-color:var(--line)}
 .panel{padding-bottom:48px}
 .panel h2{font-size:24px;margin:8px 0 4px}
 .panel h3{font-size:18px;margin:28px 0 8px}
@@ -182,26 +233,26 @@ details.dir h3{margin:14px 0 8px;font-size:16px}
 .sbar span{font-size:14px;color:var(--mute)}
 [data-sup][hidden]{display:none!important}
 a.rdy,span.rdy{display:inline-block;font-size:13px;font-weight:600;padding:3px 9px;border-radius:999px;cursor:pointer;text-decoration:none}
-.rdy.ok{background:light-dark(#e3f5ec,#0d2d20);color:var(--emd)}.rdy.warn{background:light-dark(#fff4d6,#3a2e0a);color:light-dark(#8a6100,#f3c64e)}.rdy.bad{background:light-dark(#fde7ea,#3a1016);color:#c0172b}
+.rdy.ok{background:light-dark(#e3f5ec,#0d2d20);color:var(--emd)}.rdy.warn{background:light-dark(#ffedd5,#3a2410);color:var(--warn)}.rdy.bad{background:light-dark(#fde7ea,#3a1016);color:#c0172b}
 .hlp{display:grid;gap:8px}
 details.hl1{border:1.5px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--card)}
 details.hl1.bad{border-color:#e7a1aa}details.hl1.warn{border-color:light-dark(#ecd28a,#6b5512)}
 details.hl1 summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}details.hl1 summary b{font-size:16px;min-width:120px}
 details.hl1 ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
 details.hl1 li{display:grid;gap:2px;padding:8px 10px;border-radius:8px;background:var(--bg);border-left:4px solid var(--line)}
-details.hl1 li.bad{border-left-color:#c0172b}details.hl1 li.warn{border-left-color:#d9a400}details.hl1 li.info{border-left-color:var(--line)}
+details.hl1 li.bad{border-left-color:#c0172b}details.hl1 li.warn{border-left-color:#e07b00}details.hl1 li.info{border-left-color:var(--line)}
 details.hl1 li span{font-size:14px;color:var(--mute)}
 ol.todo{margin:0 0 10px;padding-left:22px;display:grid;gap:6px}
-.today.warn{background:light-dark(#fff7e0,#33280a);border-color:#d9a400}
+.today.warn{background:light-dark(#fff3e6,#33200a);border-color:#e07b00}
 details.hl1>summary{list-style:none}details.hl1>summary::-webkit-details-marker{display:none}
 details.hl1>summary::before{content:'▸';color:var(--mute);font-size:14px;width:12px;transition:transform .15s}details.hl1[open]>summary::before{transform:rotate(90deg)}
 details.hl1 summary .z{color:var(--mute);font-size:14px;font-weight:400}
-.today{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:14px 18px;margin:0 0 16px;border-radius:14px;background:light-dark(#e9f7f0,#0d2d20);border:2px solid var(--em)}
+.today{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:14px 18px;margin:0 0 16px;border-radius:14px;background:light-dark(#fff8dc,#2a2410);border:2px solid var(--em)}
 .today b{font-size:17px}
 .tdy{display:grid;gap:8px}.tdy>b{margin-bottom:2px}
 .tg1{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:10px 12px;border-radius:10px;background:var(--card)}
 .tg1 b{min-width:110px}.tg1 .cb button{margin-left:0}.tg1 span{font-size:14px;color:var(--mute)}.tg1 span.err{color:#c0172b}.tg1 span.ok{color:var(--emd)}.tg1 button{margin-left:auto}.today span{color:var(--mute)}
-.today button{background:var(--em);border-color:var(--em);color:#fff}
+.today button{background:var(--em);border-color:var(--em);color:var(--on-em)}
 .card .cb{display:flex;gap:8px;flex-wrap:wrap}
 .sch[hidden]{display:none}
 .kpi span{display:block}
@@ -214,7 +265,7 @@ details.dv summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:6px 12px;align
 details.dv .scroll{margin-top:10px}
 .tgbox{padding:16px;border-radius:14px;background:var(--card);display:grid;gap:10px}.tgbox ol{margin:0;padding-left:20px;display:grid;gap:4px}
 .grp .card{display:grid;gap:6px;align-content:start;padding:18px;border:2px solid var(--line);border-radius:14px;background:var(--card)}
-.grp .gb{margin-top:8px;background:var(--em);border-color:var(--em);color:#fff;justify-self:start}
+.grp .gb{margin-top:8px;background:var(--em);border-color:var(--em);color:var(--on-em);justify-self:start}
 .memd{margin-top:28px;border-top:1px solid var(--line);padding-top:10px}
 .memd>summary{cursor:pointer;font-weight:600;color:var(--emd);padding:8px 0}
 .grp label:has(input:checked){border-color:var(--em)}
@@ -222,7 +273,7 @@ details.dv .scroll{margin-top:10px}
 .grp b{font-size:18px}
 .grp span{font-size:14px;color:var(--mute)}
 .gen{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 28px}
-.gen button{background:var(--em);border-color:var(--em);color:#fff}
+.gen button{background:var(--em);border-color:var(--em);color:var(--on-em)}
 td.go{font-weight:800;color:var(--emd)}
 td.bad{font-weight:600;color:#c0172b}
 tr.route td{background:var(--card);font-weight:600;text-align:left}
@@ -238,19 +289,23 @@ tr.route td{background:var(--card);font-weight:600;text-align:left}
 </style>
 <section class="wrap panel">
  <div class="tabs" role="tablist">
-  <button class="ghost" id="closeRep" hidden>← К поставщикам</button>
+  <button class="ghost" id="closeRep" hidden>← Назад</button>
+  <button role="tab" data-t="home">Главная</button>
+  <button role="tab" data-t="moves">Перемещения</button>
+  <button role="tab" data-t="skl">Склад</button>
   <button role="tab" data-t="order">Заказ поставщику</button>
   <button role="tab" data-t="dist">Распределение заказа</button>
-  <button role="tab" data-t="rc">Со склада</button>
-  <button role="tab" data-t="fact">Приход по факту</button>
-  <button role="tab" data-t="tr">Перемещения</button>
+  <button role="tab" data-t="rc">Отгрузка со склада</button>
+  <button role="tab" data-t="fact">Распределение прихода</button>
+  <button role="tab" data-t="tr">Между магазинами</button>
   <button role="tab" data-t="cov">Запас по магазинам</button>
   <button role="tab" data-t="sum">Сводка</button>
   <button role="tab" data-t="boss">Кабинет</button>
-  <button role="tab" data-t="help">Помощник</button>
-  <button role="tab" data-t="learn">Поставщики</button>
+  <button role="tab" data-t="help">Отчёты по поставщикам</button>
+  <button role="tab" data-t="learn">Заказ по поставщикам</button>
+  <button role="tab" data-t="cal">Календарь заказов</button>
   <button role="tab" data-t="dir">Справочник</button>
-  <button role="tab" data-t="sup">Поставки</button>
+  <button role="tab" data-t="sup">Качество поставок</button>
   <button role="tab" data-t="dead">Залежавшийся товар</button>
   <button role="tab" data-t="match">Сопоставление</button>
   <button role="tab" data-t="mul">Кратности</button>
@@ -262,6 +317,7 @@ tr.route td{background:var(--card);font-weight:600;text-align:left}
  </div>
  <div id="view"></div>
 </section>
+</main></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
@@ -362,7 +418,31 @@ function factDate(f){
 }
 const priceOf=k=>PRICE[k]||(DB.aliases&&DB.aliases[k]&&PRICE[DB.aliases[k]])||0;
 const money=n=>fmt(n)+' сум';
-let res=null,tab='order';
+let res=null,tab='home';
+/* ---------- меню: разделы по задачам ---------- */
+const ICO={home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',orders:'<path d="M3 4h2l2.4 11h11.2L21 8H7"/><circle cx="10" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',sklad:'<path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8"/><path d="M7 17h10"/>',moves:'<path d="M4 8h13l-3-3M20 16H7l3 3"/>',sups:'<path d="M4 21V8l8-4 8 4v13"/><path d="M9 21v-6h6v6"/>',anal:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',boss:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>'};
+const SECT={home:{t:'Главная',tabs:['home']},orders:{t:'Заказы',tabs:['learn','cal']},sklad:{t:'Склад',tabs:['skl']},moves:{t:'Перемещения',tabs:['moves']},sups:{t:'Поставщики',tabs:['dir','help','mul','match']},anal:{t:'Аналитика',tabs:['sum','sup','dead']},boss:{t:'Кабинет',tabs:['boss']}};
+// кто какие разделы видит; остальные редакторы — всё, кроме кабинета
+const ROLE_NAV={'yana@tm.uz':['home','moves','sups','anal'],'anna@tm.uz':['home','orders','sklad','sups','anal']};
+let SEC='home';try{SEC=localStorage.getItem('zk-sec')||'home'}catch(e){}
+function navFor(){
+  const all=Object.keys(SECT);
+  if(!DRV.on)return all.filter(x=>x!=='boss');
+  if(DRV.role==='admin')return all;
+  const r=ROLE_NAV[String(DRV.user||'').toLowerCase()];if(r)return r;
+  if(DRV.role==='viewer')return ['home','sups','anal'];
+  return all.filter(x=>x!=='boss');
+}
+const secOf=t=>Object.keys(SECT).find(k=>SECT[k].tabs.includes(t));
+function goSec(x){if(!SECT[x])return;GEN=null;SEC=x;tab=SECT[x].tabs[0];try{localStorage.setItem('zk-sec',x)}catch(e){}run();scrollTo({top:0})}
+function goTab(t){const x=secOf(t);if(x&&GEN&&!SECT[x])return;if(x){GEN=null;SEC=x}tab=t;run()}
+window.goTab=goTab;window.goSec=goSec;
+function renderNav(){
+  const n=$('nav');if(!n)return;const L=navFor(),cur=GEN?(GEN.sec||SEC):SEC;
+  const badge=x=>{try{if(x==='orders'){const k=todayGroups(allSup()).length;return k?`<span class="nb">${k}</span>`:''}if(x==='sklad'){const k=up.facts.length;return k?`<span class="nb">${k}</span>`:''}}catch(e){}return ''};
+  n.innerHTML=L.map(x=>`<button data-nav="${x}" ${x===cur?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICO[x]}</svg>${SECT[x].t}${badge(x)}</button>`).join('');
+  n.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>goSec(b.dataset.nav));
+}
 tab='sum';
 const demo=()=>!DB.periods.length;
 function view(){
@@ -803,6 +883,43 @@ function dirBind(el,g){
   };
   const dl=el.querySelector('[data-ddel]');if(dl)dl.onclick=()=>delSup(g);
 }
+
+function homeKind(){const L=navFor();if(!DRV.on||DRV.role==='admin')return 'boss';if(L.includes('orders'))return 'orders';if(L.includes('moves'))return 'moves';return 'boss'}
+function stockKpi(){const A=res&&res.V.stock?Object.values(res.V.stock.dates||{}):[];const D=A.length?A.reduce((x,y)=>y>x?y:x):(res&&res.V.stock&&res.V.stock.date);if(!D)return `<div class="bad"><span>Остатки</span><b>нет</b></div>`;const o=Math.round((today0()-pd(D))/DAY);return `<div class="${o<=1?'okc':o<=2?'warnc':'bad'}"><span>Остатки</span><b>${o===0?'сегодня':o===1?'вчера':o+' дн. назад'}</b></div>`}
+function movesList(names,G,all){
+  const C={};(res.trs||[]).forEach(t=>{const g=res.IG[key(t.it)]||res.IG[t.it];if(!g)return;const o=C[g]=C[g]||{r:new Set(),q:0};o.r.add(t.from+'→'+t.to);o.q+=t.q});
+  const L=names.slice().sort((a,b)=>((C[b]?C[b].q:0)-(C[a]?C[a].q:0))||a.localeCompare(b,'ru'));
+  if(!L.length)return '<div class="empty">Пока нет данных. Загрузите отчёты остатков и продаж.</div>';
+  return `<div class="grp">${L.map(g=>{const d=stockDateOf(g),o=d?Math.round((today0()-pd(d))/DAY):null,c=C[g];return `<div class="card" data-sup="${esc(g)}" data-its="${all?itsAttr(G[g]):''}" data-lvl="ok" data-today="0"><b>${esc(g)}</b><span class="${d&&o<=2?'':'err'}">${d?'остатки на '+ru(d)+(o>2?` — ${o} дн. назад, загрузите свежие`:''):'остатков нет'}</span><span>${c?`примерно ${c.r.size} маршрутов · ${fmt(c.q)} шт`:'перемещать, похоже, нечего'}</span><span class="cb"><button class="gb" data-trg="${esc(g)}">Сформировать перемещение</button></span></div>`}).join('')}</div>${L.length>1?'<div class="gen"><button class="ghost" data-trg="*">Перемещения по всем поставщикам</button></div>':''}`;
+}
+function calGrid(weeks){
+  const S=allSup().filter(g=>{const s=supOf(g);return s&&((s.days&&s.days.length)||s.moved)});
+  if(!S.length)return '<div class="empty">Графика заказов пока нет. Задайте дни заказа в карточке поставщика (Поставщики → Справочник).</div>';
+  const t0=today0(),tI=iso(t0),mon=new Date(t0);mon.setDate(mon.getDate()-(wdOf(t0)-1));
+  const on=(g,d,dI)=>{const s=supOf(g),mv=s.moved;if(mv&&mv.to===dI)return 'mv';if(mv&&mv.from===dI)return false;return (s.days||[]).includes(wdOf(d))};
+  const sent=(g,dI)=>ORDERS.some(o=>iso(new Date(o.created_at))===dI&&String(o.grp||'').split(/,\s*/).includes(g));
+  let h='<div class="calh">'+WDN.map(x=>`<span>${x}</span>`).join('')+'</div><div class="cal">';
+  for(let i=0;i<7*weeks;i++){const d=new Date(mon);d.setDate(mon.getDate()+i);const dI=iso(d),past=dI<tI;
+    const L=S.filter(g=>on(g,d,dI));
+    h+=`<div class="${dI===tI?'td':past?'past':''}"><span class="d">${d.getDate()} ${d.toLocaleDateString('ru-RU',{month:'short'}).replace('.','')}${dI===tI?' · сегодня':''}</span>${L.map(g=>{const k=sent(g,dI),m=on(g,d,dI)==='mv';return `<span class="c ${k?'done':past?'miss':''} ${m?'mv':''}" title="${esc(g)}${k?' — заказ отправлен':past?' — заказа не было':''}${m?' (перенесён)':''}">${k?'✓ ':''}${esc(g)}</span>`}).join('')}</div>`}
+  return h+'</div><div class="lgd"><span><i style="background:light-dark(#e3f5ec,#0d2d20)"></i>заказ отправлен</span><span><i style="background:light-dark(#fde7ea,#3a1016)"></i>день прошёл, заказа нет</span><span><i style="border:1px dashed var(--mute)"></i>перенесён</span></div>';
+}
+async function homeLoad(){
+  if(!DRV.on){['hPts','hPos'].forEach(id=>{const e=$(id);if(e)e.hidden=true});const tm=$('hTeam');if(tm)tm.closest('.hsec').hidden=true;return}
+  const m=iso(new Date()).slice(0,7),from=m+'-01T00:00:00+05:00',d=new Date(m+'-01');d.setMonth(d.getMonth()+1);const to=iso(d)+'T00:00:00+05:00';
+  try{
+    const [A,O,P]=await Promise.all([DRV.sb.from('zakup_actions').select('*').gte('created_at',from).lt('created_at',to),DRV.sb.from('zakup_orders').select('id,grp,items,created_by,created_at').gte('created_at',from).lt('created_at',to),DRV.sb.from('zakup_points').select('points').eq('id',1).maybeSingle()]);
+    for(const r of [A,O,P])if(r.error)throw r.error;
+    const T=tally(P.data,O.data,A.data,null),me=T.U[DRV.user],sc=me&&T.score(me);
+    const hp=$('hPts');if(hp){if(sc){hp.innerHTML=`<span>Мои баллы за месяц</span><b>${sc.v} <small>из ${T.pt.goal} до премии</small></b><i><u style="width:${Math.min(100,Math.round(sc.v/T.pt.goal*100))}%"></u></i>`}else hp.hidden=true}
+    const hs=$('hPos');if(hs){const x=me||{trPos:0},pl=T.pt.plans[DRV.user];hs.innerHTML=`<span>Позиций в перемещениях за месяц</span><b>${fmt(x.trPos)}${pl&&pl.norm?` <small>из ${fmt(pl.norm)}</small>`:''}</b>`}
+    const tm=$('hTeam');if(tm){const tI=iso(new Date()),day=x=>iso(new Date(x.created_at))===tI,P2={};
+      (O.data||[]).filter(day).forEach(o=>{const p=P2[o.created_by]=P2[o.created_by]||{o:0,t:0,r:0,f:0};p.o++});
+      (A.data||[]).filter(day).forEach(a=>{const p=P2[a.created_by]=P2[a.created_by]||{o:0,t:0,r:0,f:0};if(a.kind==='transfer')p.t+=a.positions;else if(a.kind==='rc')p.r+=a.positions;else if(a.kind==='fact')p.f++});
+      const E=Object.keys(P2);
+      tm.innerHTML=E.length?E.map(e=>{const p=P2[e],x=T.U[e],sc2=x&&T.score(x);return `<div><b>${esc(who(e))}</b><span>${[p.o?`заказов ${p.o}`:'',p.t?`перемещено ${p.t} поз.`:'',p.r?`со склада ${p.r} поз.`:'',p.f?`накладных ${p.f}`:''].filter(Boolean).join(' · ')}</span>${sc2?`<span class="${sc2.v>=T.pt.goal?'okc':''}" style="flex:none">${sc2.v} баллов за месяц</span>`:''}</div>`}).join(''):'<div><span>Сегодня в программе ещё ничего не отмечено.</span></div>';}
+  }catch(e){const hp=$('hPts');if(hp)hp.hidden=true}
+}
 let DIRO=null;
 async function delSup(g){
   // удалить поставщика: карточка и график — удаляются; его отчёты — в архив (обучение сохраняется); товары — «без поставщика»
@@ -834,6 +951,17 @@ async function delSup(g){
 const BOSS={month:null};
 const NAMES={'anna@tm.uz':'Анна','yana@tm.uz':'Яна','x.o.strong@mail.ru':'Олег'};
 const who=e=>NAMES[e]||String(e||'').split('@')[0];
+function tally(Pd,Od,Ad,Td){
+    const pt={goal:90,max:100,fact:1,rc:0.1,plans:{},...((Pd&&Pd.points)||{})};pt.plans=pt.plans||{};
+    const U={};const u=e=>U[e]=U[e]||{e,ord:0,ordPos:0,ordQty:0,tr:0,trPos:0,trQty:0,rc:0,rcPos:0,rcQty:0,fact:0,factPos:0,factQty:0};
+    const team=(Td||[]).filter(t=>t.role!=='viewer');team.forEach(t=>u(t.email));
+    (Od||[]).forEach(o=>{const x=u(o.created_by),it=Object.values(o.items||{});x.ord++;x.ordPos+=it.length;x.ordQty+=it.reduce((a,v)=>a+(v.q||0),0)});
+    (Ad||[]).forEach(a=>{const x=u(a.created_by);if(a.kind==='transfer'){x.tr+=a.units;x.trPos+=a.positions;x.trQty+=+a.qty}else if(a.kind==='rc'){x.rc+=a.units;x.rcPos+=a.positions;x.rcQty+=+a.qty}else if(a.kind==='fact'){x.fact+=a.units;x.factPos+=a.positions;x.factQty+=+a.qty}});
+    // баллы: норма месяца = 90 (премия); перевыполнение и накладные — сверху, но не больше 100; без нормы — меньше 90
+    const MET={orders:['Заказы поставщикам',x=>x.ord,'заказов'],ordpos:['Позиции в заказах',x=>x.ordPos,'позиций'],trpos:['Позиции в перемещениях',x=>x.trPos,'позиций'],trrc:['Позиции: перемещения + со склада',x=>x.trPos+x.rcPos,'позиций']};
+    const score=x=>{const pl=pt.plans[x.e];if(!pl||!pl.norm||!MET[pl.metric])return null;const done=MET[pl.metric][1](x),main=pt.goal*done/pl.norm,extra=x.fact*(pt.fact||0)+x.rcPos*(pt.rc||0);let v=main+extra;if(done<pl.norm)v=Math.min(v,pt.goal-0.1);return{done,norm:pl.norm,met:MET[pl.metric],main,extra,v:Math.min(pt.max,Math.round(v*10)/10)}};
+    return {pt,U,team,MET,score};
+}
 async function bossLoad(){
   const box=$('bossBody');if(!box)return;
   const m=BOSS.month||iso(new Date()).slice(0,7),from=m+'-01T00:00:00+05:00',d=new Date(m+'-01');d.setMonth(d.getMonth()+1);const to=iso(d)+'T00:00:00+05:00';
@@ -844,14 +972,7 @@ async function bossLoad(){
       DRV.sb.from('zakup_points').select('points').eq('id',1).maybeSingle(),
       DRV.sb.from('zakup_team').select('email,role')]);
     for(const r of [A,O,P,T])if(r.error)throw r.error;
-    const pt={goal:90,max:100,fact:1,rc:0.1,plans:{},...((P.data&&P.data.points)||{})};pt.plans=pt.plans||{};
-    const U={};const u=e=>U[e]=U[e]||{e,ord:0,ordPos:0,ordQty:0,tr:0,trPos:0,trQty:0,rc:0,rcPos:0,rcQty:0,fact:0,factPos:0,factQty:0};
-    const team=(T.data||[]).filter(t=>t.role!=='viewer');team.forEach(t=>u(t.email));
-    (O.data||[]).forEach(o=>{const x=u(o.created_by),it=Object.values(o.items||{});x.ord++;x.ordPos+=it.length;x.ordQty+=it.reduce((a,v)=>a+(v.q||0),0)});
-    (A.data||[]).forEach(a=>{const x=u(a.created_by);if(a.kind==='transfer'){x.tr+=a.units;x.trPos+=a.positions;x.trQty+=+a.qty}else if(a.kind==='rc'){x.rc+=a.units;x.rcPos+=a.positions;x.rcQty+=+a.qty}else if(a.kind==='fact'){x.fact+=a.units;x.factPos+=a.positions;x.factQty+=+a.qty}});
-    // баллы: норма месяца = 90 (премия); перевыполнение и накладные — сверху, но не больше 100; без нормы — меньше 90
-    const MET={orders:['Заказы поставщикам',x=>x.ord,'заказов'],ordpos:['Позиции в заказах',x=>x.ordPos,'позиций'],trpos:['Позиции в перемещениях',x=>x.trPos,'позиций'],trrc:['Позиции: перемещения + со склада',x=>x.trPos+x.rcPos,'позиций']};
-    const score=x=>{const pl=pt.plans[x.e];if(!pl||!pl.norm||!MET[pl.metric])return null;const done=MET[pl.metric][1](x),main=pt.goal*done/pl.norm,extra=x.fact*(pt.fact||0)+x.rcPos*(pt.rc||0);let v=main+extra;if(done<pl.norm)v=Math.min(v,pt.goal-0.1);return{done,norm:pl.norm,met:MET[pl.metric],main,extra,v:Math.min(pt.max,Math.round(v*10)/10)}};
+    const {pt,U,team,MET,score}=tally(P.data,O.data,A.data,T.data);
     const L=Object.values(U).filter(x=>pt.plans[x.e]||x.ord||x.tr||x.rc||x.fact).sort((a,b)=>((score(b)||{v:-1}).v)-((score(a)||{v:-1}).v));
     const today=new Date(),isCur=m===iso(today).slice(0,7),dim=new Date(+m.slice(0,4),+m.slice(5),0).getDate(),day=isCur?today.getDate():dim;
     box.innerHTML=`<div class="boss">${L.map(x=>{const sc=score(x),p=sc?sc.v:null,pc=sc?Math.min(100,Math.round(p/pt.max*100)):0,gp=Math.round(pt.goal/pt.max*100),fc=sc&&isCur&&day<dim?Math.round(sc.done/day*dim):null;
@@ -976,6 +1097,47 @@ const views={
     <div class="hlp">${S.map(g=>{const r=R[g];return `<details class="hl1 ${r.lvl}" data-sup="${esc(g)}" data-its="${itsAttr(G[g])}" data-lvl="${r.lvl}" data-today="${tg.includes(g)?1:0}" ${r.lvl!=='ok'&&(tg.includes(g)||r.lvl==='bad')?'open':''}><summary><b>${esc(g)}</b><span class="rdy ${r.lvl}">${r.lvl==='ok'?'✓ ':''}${RDY[r.lvl]}</span>${tg.includes(g)?'<span class="z">заказ сегодня</span>':''}<span class="z">${r.L.length?r.L.length+' '+(r.L.length===1?'замечание':r.L.length<5?'замечания':'замечаний'):'замечаний нет'}</span></summary>
       ${r.L.length?`<ul>${r.L.map(([l,t,a])=>`<li class="${l}"><b>${esc(t)}</b><span>${esc(a)}</span></li>`).join('')}</ul>`:'<p class="sub">Остатки свежие, продажи актуальные — можно заказывать.</p>'}
       <div class="row" style="margin:8px 0 0"><button class="ghost" data-gen="${esc(g)}">Сформировать заказ</button></div></details>`}).join('')}</div>`;
+  },
+  home(){
+    const kind=homeKind(),{G,names}=supStats(),tg=todayGroups(names),t=new Date(),h=t.getHours();
+    const nm=DRV.on?who(DRV.user):'',hi=h<12?'Доброе утро':h<18?'Добрый день':'Добрый вечер';
+    const head=`<div class="hgreet"><h2>${hi}${nm?', '+esc(nm):''}</h2><p>${WDN[wdOf(t)-1]}, ${t.toLocaleDateString('ru-RU',{day:'numeric',month:'long'})}${demo()?' · сейчас показан пример — загрузите свои отчёты':''}</p></div>`;
+    const R=Object.fromEntries(names.map(g=>[g,readiness(g,G[g])])),cnt=l=>names.filter(g=>R[g].lvl===l).length;
+    const todayIso=iso(t),sentToday=ORDERS.filter(o=>iso(new Date(o.created_at))===todayIso);
+    const mine=sentToday.filter(o=>!DRV.on||o.created_by===DRV.user);
+    const pts=`<div id="hPts"><span>Мои баллы за месяц</span><b>…</b></div>`;
+    const repList=(L)=>L.length?`<div class="lst">${L.map(g=>{const r=R[g];return `<div><i class="dot ${r.lvl}"></i><b>${esc(g)}</b><span class="${r.lvl==='bad'?'err':r.lvl==='warn'?'warnc':'okc'}">${esc(RDY[r.lvl])}${r.lvl!=='ok'?' — '+esc(r.L.filter(z=>z[0]===r.lvl).map(z=>z[1].split(':')[0]).join(', ').toLowerCase()):''}</span><button class="ghost" data-help="${esc(g)}">Подробнее</button></div>`}).join('')}</div>`:'<div class="empty">Все отчёты на месте.</div>';
+    if(kind==='moves'){
+      return head+`<div class="hk">${stockKpi()}<div id="hPos"><span>Позиций в перемещениях за месяц</span><b>…</b></div>${pts}</div>
+      <div class="hsec"><h3>Перемещения между магазинами</h3>${movesList(names,G)}</div>`;
+    }
+    if(kind==='orders'){
+      return head+`<div class="hk"><div class="${tg.length?'':'okc'}"><span>Заказов сегодня по графику</span><b>${tg.length}</b></div><div class="${mine.length?'okc':''}"><span>Отправлено сегодня</span><b>${mine.length}</b></div><div class="${up.facts.length?'warnc':''}"><span>Накладных ждут распределения</span><b>${up.facts.length}</b></div>${pts}</div>
+      <div class="hsec"><h3>Заказы по графику на сегодня</h3>${tg.length||movedToday(allSup()).length?todayBlock(tg,WDN[wdOf(t)-1],ru(todayIso)):'<div class="empty">Сегодня заказов по графику нет. Все поставщики — в разделе «Заказы».</div>'}</div>
+      <div class="hsec"><h3>Склад</h3>${up.facts.length?`<div class="lst">${up.facts.map(f=>`<div><b>Накладная</b><span>${esc(f.name)}</span></div>`).join('')}</div><div class="row" style="margin-top:10px"><button class="pri" id="showFacts">Распределить приход</button></div>`:'<p class="sub">Новых накладных нет. Отгрузка остатков со склада по магазинам — в разделе «Склад».</p>'}</div>`;
+    }
+    // руководитель
+    return head+`<div class="hk"><div><span>Заказов сегодня по графику</span><b>${tg.length}</b></div><div class="${sentToday.length?'okc':''}"><span>Отправлено сегодня</span><b>${sentToday.length}</b></div><div class="${cnt('bad')?'bad':''}"><span>Не хватает отчётов</span><b>${cnt('bad')} <small>поставщ.</small></b></div><div class="${cnt('warn')?'warnc':''}"><span>Заказ будет неточным</span><b>${cnt('warn')} <small>поставщ.</small></b></div></div>
+      <div class="hsec"><h3>Команда сегодня</h3><div id="hTeam" class="lst"><div><span>Загружаю…</span></div></div></div>
+      <div class="hsec"><h3>Календарь заказов на неделю</h3>${calGrid(1)}</div>
+      <div class="hsec"><h3>Отчёты по поставщикам</h3>${repList(names.filter(g=>R[g].lvl!=='ok').sort((a,b)=>(R[a].lvl==='bad'?0:1)-(R[b].lvl==='bad'?0:1)||a.localeCompare(b,'ru')))}</div>`;
+  },
+  cal(){
+    return `<h2>Календарь заказов</h2><p class="sub">Кому и в какой день заказывать по графику поставщика. Зелёный — заказ отправлен, красный — день прошёл, а заказа нет. График задаётся в карточке поставщика.</p>${calGrid(3)}`;
+  },
+  moves(){
+    const {G,names}=supStats();
+    return `<h2>Перемещения между магазинами</h2><p class="sub">Выберите поставщика: программа покажет, что перевезти из магазинов с излишком туда, где не хватает, по порядку филиалов. Склад сюда не входит — его отгружает Анна в разделе «Склад». Оформите перемещение в 1С и нажмите «Перемещение между магазинами выполнено».</p>
+    ${names.length?searchBar():''}${movesList(names,G,true)}`;
+  },
+  skl(){
+    const {G,names}=supStats(),rcs=res.rcs||[],V=res.V,sd=V.stock?V.stock.data:{},by={};
+    if(rcs.length)for(const it in sd){const q=rcs.reduce((a,r)=>a+(sd[it][r]||0),0);if(q>0){const g=res.IG[key(it)];if(g&&g!=='БЕЗ ГРУППЫ'){const o=by[g]=by[g]||{n:0,q:0};o.n++;o.q+=q}}}
+    const L=Object.keys(by).sort((a,b)=>a.localeCompare(b,'ru'));
+    return `<h2>Приход по накладным</h2><p class="sub">Загрузите приходную накладную из 1С кнопкой «Загрузить отчёты» — программа разложит товар по филиалам. Можно сразу несколько накладных.</p>
+    ${up.facts.length?`<div class="lst">${up.facts.map(f=>`<div><b>Накладная</b><span>${esc(f.name)}</span></div>`).join('')}</div><div class="row" style="margin-top:10px"><button class="pri" id="showFacts">Распределить приход (${up.facts.length})</button></div>`:'<div class="empty">Нераспределённых накладных нет.</div>'}
+    <h2 style="margin-top:28px">Отгрузка со склада по магазинам</h2><p class="sub">Остаток на складе раскладывается по магазинам, где товара не хватает, целыми коробками. Не зависит от заказа: можно отгружать в любой день. После отгрузки в 1С нажмите «Отгрузка со склада выполнена».</p>
+    ${L.length?`${searchBar()}<div class="grp">${L.map(g=>`<div class="card" data-sup="${esc(g)}" data-its="" data-lvl="ok" data-today="0"><b>${esc(g)}</b><span>на складе ${by[g].n} позиций · ${fmt(by[g].q)} шт${stockDateOf(g)?' · остатки на '+ru(stockDateOf(g)):''}</span><span class="cb"><button class="gb" data-rcg="${esc(g)}">Отгрузить по магазинам</button></span></div>`).join('')}</div>${L.length>1?'<div class="gen"><button class="ghost" data-rcg="*">Отгрузить по всем поставщикам</button></div>':''}`:`<div class="empty">${rcs.length?'На складе нет остатков по поставщикам.':'В загруженных остатках нет основного склада. Загрузите отчёт остатков, где есть «Основной склад».'}</div>`}`;
   },
   sum(){
     const r=res,names=[...new Set(Object.values(r.IG))].filter(g=>g!=='БЕЗ ГРУППЫ').sort();
@@ -1106,11 +1268,11 @@ const views={
     const chk=GEN&&GEN.groups?GEN.groups:names;
     const tg=todayGroups(names),ro=DRV.on&&DRV.role==='viewer';
     const schForm=g=>{const s=supOf(g)||{};return `<div class="sch" data-schf="${esc(g)}" hidden><div class="wd">${WDN.map((n,i)=>`<label><input type="checkbox" value="${i+1}" ${(s.days||[]).includes(i+1)?'checked':''}>${n}</label>`).join('')}</div><label>Привозят через, дней<input type="number" min="0" data-f="lead" value="${s.lead??''}" placeholder="${res.p.lead}"></label><label>Заказ на, дней продаж<input type="number" min="1" data-f="period" value="${s.period??''}" placeholder="${s.days&&s.days.length?'до след. заказа':res.p.cycle}"><span class="z">Пусто — до следующего дня заказа по графику</span></label><label>Страховой запас, дней<input type="number" min="0" data-f="safe" value="${s.safe??''}" placeholder="${res.p.safe}"></label><button data-schsave="${esc(g)}">Сохранить график</button></div>`};
-    return `<h2>${demo()?'Пример':'Поставщики'}</h2><p class="sub">Загрузка файлов только учит программу. Заказ считается, когда вы нажмёте кнопку у поставщика. Накладная распределяется сразу после загрузки. Задайте у поставщика график — дни заказа и срок поставки, — и программа будет напоминать, кому сегодня заказывать, и считать запас до следующего заказа по графику.</p>
+    return `<h2>${demo()?'Пример':'Заказ по поставщикам'}</h2><p class="sub">Загрузка файлов только учит программу. Заказ считается, когда вы нажмёте кнопку у поставщика. Накладная распределяется сразу после загрузки. Задайте у поставщика график — дни заказа и срок поставки, — и программа будет напоминать, кому сегодня заказывать, и считать запас до следующего заказа по графику.</p>
     ${todayBlock(tg,WDN[wdOf(new Date())-1],ru(iso(new Date())))}
     ${names.length?searchBar():''}
-    ${names.length?`<div class="grp">${names.map(g=>{const x=G[g],rd=readiness(g,x);return `<div class="card" data-sup="${esc(g)}" data-its="${itsAttr(x)}" data-lvl="${rd.lvl}" data-today="${tg.includes(g)?1:0}"><b>${esc(g)}</b><a class="rdy ${rd.lvl}" data-help="${esc(g)}">${rd.lvl==='ok'?'✓ ':''}${RDY[rd.lvl]}${rd.lvl!=='ok'?' — '+esc(rd.L.filter(z=>z[0]===rd.lvl).map(z=>z[1].split(':')[0]).join(', ').toLowerCase()):''}</a><span>${x.items.size} товаров в 1С${x.cat?' · '+x.cat+' в справочнике':''} · ${x.per?`продажи ${ru(x.from)}–${ru(x.to)} (${x.per} ${x.per===1?'период':x.per<5?'периода':'периодов'})`:'продаж нет'}</span><span>${x.stock?'остатки на '+ru(x.stock):'остатков нет'}${x.ph?' · с фото '+x.ph+' из '+x.items.size:''} · ${x.acc!=null?'точность прогноза '+Math.round(x.acc*100)+'%':'точность появится со 2-го периода'}</span><span class="${supOf(g)&&supOf(g).days&&supOf(g).days.length?'ok':'z'}">${esc(schedText(g))}${(()=>{const s=supOf(g);if(!s||!s.days||!s.days.length)return '';const n=s.days.includes(wdOf(new Date()))?new Date():nextDay(s.days,today0());return ' · '+(s.days.includes(wdOf(new Date()))?'заказ сегодня':'следующий заказ '+WDN[wdOf(n)-1]+' '+ru(iso(n)))})()}</span><span class="cb"><button class="gb" data-gen="${esc(g)}">Сформировать заказ</button><button class="ghost" data-trg="${esc(g)}">Перемещение</button>${ro?'':`<button class="ghost" data-sch="${esc(g)}">График</button>`}</span>${ro?'':schForm(g)}</div>`}).join('')}</div>
-    ${names.length?`<div class="gen">${names.length>1?'<button class="ghost" data-gen="*">Заказ по всем поставщикам</button>':''}<button class="ghost" data-trg="*">Перемещения по всем поставщикам</button></div>`:''}`:'<div class="empty">Пока нет данных. Загрузите отчёты остатков и продаж — программа начнёт учиться.</div>'}
+    ${names.length?`<div class="grp">${names.map(g=>{const x=G[g],rd=readiness(g,x);return `<div class="card" data-sup="${esc(g)}" data-its="${itsAttr(x)}" data-lvl="${rd.lvl}" data-today="${tg.includes(g)?1:0}"><b>${esc(g)}</b><a class="rdy ${rd.lvl}" data-help="${esc(g)}">${rd.lvl==='ok'?'✓ ':''}${RDY[rd.lvl]}${rd.lvl!=='ok'?' — '+esc(rd.L.filter(z=>z[0]===rd.lvl).map(z=>z[1].split(':')[0]).join(', ').toLowerCase()):''}</a><span>${x.items.size} товаров в 1С${x.cat?' · '+x.cat+' в справочнике':''} · ${x.per?`продажи ${ru(x.from)}–${ru(x.to)} (${x.per} ${x.per===1?'период':x.per<5?'периода':'периодов'})`:'продаж нет'}</span><span>${x.stock?'остатки на '+ru(x.stock):'остатков нет'}${x.ph?' · с фото '+x.ph+' из '+x.items.size:''} · ${x.acc!=null?'точность прогноза '+Math.round(x.acc*100)+'%':'точность появится со 2-го периода'}</span><span class="${supOf(g)&&supOf(g).days&&supOf(g).days.length?'ok':'z'}">${esc(schedText(g))}${(()=>{const s=supOf(g);if(!s||!s.days||!s.days.length)return '';const n=s.days.includes(wdOf(new Date()))?new Date():nextDay(s.days,today0());return ' · '+(s.days.includes(wdOf(new Date()))?'заказ сегодня':'следующий заказ '+WDN[wdOf(n)-1]+' '+ru(iso(n)))})()}</span><span class="cb"><button class="gb" data-gen="${esc(g)}">Сформировать заказ</button>${ro?'':`<button class="ghost" data-sch="${esc(g)}">График</button>`}</span>${ro?'':schForm(g)}</div>`}).join('')}</div>
+    ${names.length?`<div class="gen">${names.length>1?'<button class="ghost" data-gen="*">Заказ по всем поставщикам</button>':''}</div>`:''}`:'<div class="empty">Пока нет данных. Загрузите отчёты остатков и продаж — программа начнёт учиться.</div>'}
     <details class="memd"><summary>История и обучение</summary>${views.mem()}</details>`;
   },
   mem(){
@@ -1133,15 +1295,22 @@ const views={
 const on0=(id,f)=>{const e=document.getElementById(id);if(e)e.onclick=f};
 function show(){
   const mode=GEN?(GEN.factOnly?'fact':GEN.trOnly?'trm':'rep'):'learn';
-  const allow=mode==='learn'?['sum',...(DRV.on&&DRV.role==='admin'?['boss']:[]),'help','learn','dir','sup','dead','match','mul']:mode==='fact'?['fact']:mode==='trm'?[...(res.rcd.length?['rc']:[]),'tr','cov']:['order','dist',...(res.rcd.length?['rc']:[]),'tr','cov',...(res.facts.length?['fact']:[])];
+  const NV=navFor();
+  if(mode==='learn'){const s2=secOf(tab);if(s2&&NV.includes(s2))SEC=s2;if(!NV.includes(SEC))SEC=NV[0]}
+  const part=GEN&&GEN.part;
+  const allow=mode==='learn'?SECT[SEC].tabs:mode==='fact'?['fact']:mode==='trm'?(part==='rc'?['rc','cov']:part==='tr'?['tr','cov']:[...(res.rcd.length?['rc']:[]),'tr','cov']):['order','dist','cov',...(res.facts.length?['fact']:[])];
   if(!allow.includes(tab))tab=allow[0];
+  $('secTitle').textContent=mode==='learn'?SECT[SEC].t:mode==='fact'?'Склад · распределение прихода':mode==='trm'?(part==='rc'?'Склад · отгрузка по магазинам':'Перемещения между магазинами'):'Заказ поставщику';
+  document.querySelector('.tabs').classList.toggle('one',mode==='learn'&&allow.length<2);
+  $('closeRep').hidden=mode==='learn';
+  renderNav();
   document.querySelectorAll('[role=tab]').forEach(b=>b.hidden=!allow.includes(b.dataset.t));
-  $('xl').hidden=mode==='learn';$('sent').hidden=mode!=='rep'||demo();$('sent').textContent=GEN&&GEN.sentAt?'✓ В истории':'Заказ отправлен';$('sent').title='Отметить, что заказ отправлен поставщику: он попадёт в историю и в работу сотрудника';$('sent').disabled=!!(GEN&&GEN.sentAt)||(DRV.on&&DRV.role==='viewer');$('trDone').hidden=mode!=='trm'||demo()||!DRV.on||!res.trs.length;$('trDone').textContent=GEN&&GEN.trDoneAt?'✓ Перемещение записано':'Перемещение между магазинами выполнено';$('trDone').disabled=!!(GEN&&GEN.trDoneAt)||(DRV.on&&DRV.role==='viewer');$('rcDone').hidden=mode!=='trm'||demo()||!DRV.on||!res.rcd.length;$('rcDone').textContent=GEN&&GEN.rcDoneAt?'✓ Отгрузка записана':'Отгрузка со склада выполнена';$('rcDone').disabled=!!(GEN&&GEN.rcDoneAt)||(DRV.on&&DRV.role==='viewer');$('closeRep').hidden=mode==='learn';
+  $('xl').hidden=mode==='learn';$('sent').hidden=mode!=='rep'||demo();$('sent').textContent=GEN&&GEN.sentAt?'✓ В истории':'Заказ отправлен';$('sent').title='Отметить, что заказ отправлен поставщику: он попадёт в историю и в работу сотрудника';$('sent').disabled=!!(GEN&&GEN.sentAt)||(DRV.on&&DRV.role==='viewer');$('trDone').hidden=mode!=='trm'||demo()||!DRV.on||!res.trs.length||part==='rc';$('trDone').textContent=GEN&&GEN.trDoneAt?'✓ Перемещение записано':'Перемещение между магазинами выполнено';$('trDone').disabled=!!(GEN&&GEN.trDoneAt)||(DRV.on&&DRV.role==='viewer');$('rcDone').hidden=mode!=='trm'||demo()||!DRV.on||!res.rcd.length||part==='tr';$('rcDone').textContent=GEN&&GEN.rcDoneAt?'✓ Отгрузка записана':'Отгрузка со склада выполнена';$('rcDone').disabled=!!(GEN&&GEN.rcDoneAt)||(DRV.on&&DRV.role==='viewer');$('closeRep').hidden=mode==='learn';
   $('kpiSec').hidden=mode==='learn';$('parSec').hidden=mode==='learn';
   if(mode!=='learn'){const t=new Date(GEN.at);$('repHead').innerHTML=`<b>${mode==='fact'?'Распределение прихода':mode==='trm'?'Перемещения между магазинами':'Заказ'}</b><span>${mode==='fact'?esc([...new Set(res.facts.map(F=>F.sup).filter(Boolean))].join(', ')):'Поставщики: '+esc(GEN.groups.join(', '))} · сформирован ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}</span>`}
   document.querySelectorAll('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
   $('view').innerHTML=(mode==='learn'&&up.facts.length?`<div class="today"><b>Не убрано в базу накладных: ${up.facts.length}</b><span>${esc(up.facts.map(f=>f.name).join(', '))}</span><button id="showFacts">Открыть распределение прихода</button></div>`:'')+views[tab]();
-  on0('showFacts',()=>{GEN={factOnly:true,at:Date.now()};tab='fact';run();scrollTo({top:0})});
+  on0('showFacts',()=>{GEN={factOnly:true,sec:'sklad',at:Date.now()};tab='fact';run();scrollTo({top:0})});
   const on=(id,f)=>{const e=$(id);if(e)e.onclick=f};
   on('mtAll',()=>{$('view').dataset.mo=$('view').dataset.mo==='all'?'':'all';show()});
   const pv=(k,v)=>{const c=document.querySelector(`[data-pv="${CSS.escape(k)}"]`);if(c)c.innerHTML=v&&PROD[v]&&PROD[v].url?`<img class="ph" src="${esc(PROD[v].url)}" alt="">`:''};
@@ -1154,7 +1323,7 @@ function show(){
     dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}
     say(`✓ Сохранено сопоставлений: ${n}`,'ok');run();
   });
-  document.querySelectorAll('[data-gen]').forEach(b=>b.onclick=()=>{const v=b.dataset.gen;const g=v==='*'?[...document.querySelectorAll('.card [data-gen]')].map(x=>x.dataset.gen):b.dataset.multi?v.split('|'):[v];GEN={groups:g,at:Date.now()};tab='order';run();say('');scrollTo({top:0})});
+  document.querySelectorAll('[data-gen]').forEach(b=>b.onclick=()=>{const v=b.dataset.gen;const g=v==='*'?[...document.querySelectorAll('.card [data-gen]')].map(x=>x.dataset.gen):b.dataset.multi?v.split('|'):[v];GEN={groups:g,sec:'orders',at:Date.now()};tab='order';run();say('');scrollTo({top:0})});
   document.querySelectorAll('[data-sch]').forEach(b=>b.onclick=e=>{e.preventDefault();const f=document.querySelector(`[data-schf="${CSS.escape(b.dataset.sch)}"]`);if(f)f.hidden=!f.hidden});
   document.querySelectorAll('[data-schsave]').forEach(b=>b.onclick=async e=>{
     e.preventDefault();const g=b.dataset.schsave,f=document.querySelector(`[data-schf="${CSS.escape(g)}"]`);
@@ -1187,6 +1356,7 @@ function show(){
   });
   on('deadXl',()=>{const L=deadStock();const a=[['Магазин','Товар','Остаток','Без продаж, дн.','Другие магазины продали','Сумма','Куда перебросить'],...L.map(x=>[short(x.s),x.it,x.st,x.win,x.net,x.val?Math.round(x.val):'',x.to.map(([t,q])=>short(t)+' — '+q).join('; ')])];const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=[{wch:16},{wch:44},{wch:9},{wch:10},{wch:12},{wch:12},{wch:40}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Залежавшийся товар');saveFile(`Залежавшийся товар ${stamp()}.xlsx`,XLSX.write(wb,{bookType:'xlsx',type:'array'}))});
   if($('tgBox')&&DRV.on)tgLoad();
+  if($('hTeam')||$('hPts')||$('hPos'))homeLoad();
   if($('bossBody')){bossLoad();$('bossM').onchange=e=>{BOSS.month=e.target.value;bossLoad()}}
   {const q=$('supQ');if(q){q.oninput=()=>{SQ=q.value;supSearch()};$('supF').onchange=e=>{SF=e.target.value;supSearch()};supSearch()}}
   document.querySelectorAll('details[data-dir]').forEach(d=>{const g=d.dataset.dir;const fill=()=>{const b=d.querySelector('.dirb');if(!b.dataset.ok){b.innerHTML=dirBody(g);b.dataset.ok=1;dirBind(b,g)}};d.addEventListener('toggle',()=>{if(d.open)fill()});if(DIRO===g){d.open=true;fill();DIRO=null}});
@@ -1194,13 +1364,15 @@ function show(){
   document.querySelectorAll('button[data-mvo]').forEach(b=>b.onclick=()=>moveOrder(b.dataset.mvo));
   document.querySelectorAll('[data-mvback]').forEach(b=>b.onclick=()=>moveOrder(b.dataset.mvback,true));
   document.querySelectorAll('[data-help]').forEach(a=>a.onclick=()=>{SQ=a.dataset.help;SF='all';tab='help';run();scrollTo({top:0})});
-  document.querySelectorAll('[data-trg]').forEach(b=>b.onclick=()=>{const v=b.dataset.trg;const g=v==='*'?[...document.querySelectorAll('.card [data-gen]')].map(x=>x.dataset.gen):[v];GEN={groups:g,trOnly:true,at:Date.now()};tab='rc';run();say('');scrollTo({top:0})});
+  const supCards=()=>[...document.querySelectorAll('#view .card[data-sup]')].filter(x=>!x.hidden).map(x=>x.dataset.sup);
+  document.querySelectorAll('[data-rcg]').forEach(b=>b.onclick=()=>{const v=b.dataset.rcg;const g=v==='*'?supCards():[v];GEN={groups:g,trOnly:true,part:'rc',sec:'sklad',at:Date.now()};tab='rc';run();say('');scrollTo({top:0})});
+  document.querySelectorAll('[data-trg]').forEach(b=>b.onclick=()=>{const v=b.dataset.trg;const g=v==='*'?supCards():[v];GEN={groups:g,trOnly:true,part:'tr',sec:'moves',at:Date.now()};tab='tr';run();say('');scrollTo({top:0})});
   on('tgAll',()=>{$('view').dataset.all=$('view').dataset.all==='1'?'0':'1';show()});
   {const q=$('mQ'),g=$('mG');if(q){const f=()=>{const v=q.value.trim().toLowerCase(),gg=g.value;let n=0,t=0;document.querySelectorAll('[data-mrow]').forEach(r=>{t++;const ok=(!v||r.dataset.n.includes(v))&&(!gg||r.dataset.g===gg);r.hidden=!ok;if(ok)n++});$('mCnt').textContent=v||gg?`Найдено ${n} из ${t}`:`Всего ${t}`};q.oninput=f;g.onchange=f;f()}}
   on('mOnly',()=>{$('view').dataset.only=$('view').dataset.only==='1'?'0':'1';show()});
   on('mSave',()=>{const wb=XLSX.utils.book_new();const a=[['Товар','Кратность заказа','Кратность распределения','Поставщик','Действует сейчас','Откуда'],...res.order.map(x=>{const m=DB.mult[x.k]||{},pm=PK(x.k)&&PK(x.k).mult;return[x.it,m.o||'',m.d||'',res.IG[x.k]||'',m.o||pm||res.p.mult,m.o?'вписана вручную':pm?'справочник поставщика':'по умолчанию']})];const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=[{wch:44},{wch:18},{wch:22}];XLSX.utils.book_append_sheet(wb,ws,'Кратности');saveFile('Справочник кратностей.xlsx',XLSX.write(wb,{bookType:'xlsx',type:'array'}))});
-  document.querySelectorAll('[data-farc]').forEach(b=>b.onclick=()=>{logFacts([b.dataset.farc]);closeFacts([b.dataset.farc]);say('✓ Накладная убрана в базу: '+b.dataset.farc,'ok');if(!up.facts.length&&!GEN)tab='sup';run()});
-  on('fClearAll',()=>{const n=up.facts.length;logFacts(up.facts.map(f=>f.name));closeFacts();say(`✓ Убрано в базу накладных: ${n}`,'ok');tab='sup';run()});
+  document.querySelectorAll('[data-farc]').forEach(b=>b.onclick=()=>{logFacts([b.dataset.farc]);closeFacts([b.dataset.farc]);say('✓ Накладная убрана в базу: '+b.dataset.farc,'ok');if(!up.facts.length&&!GEN)tab='skl';run()});
+  on('fClearAll',()=>{const n=up.facts.length;logFacts(up.facts.map(f=>f.name));closeFacts();say(`✓ Убрано в базу накладных: ${n}`,'ok');tab='skl';run()});
   on('bSave2',saveBase);
   on('bWipe',e=>{const b=e.target;if(b.dataset.sure){DB=EMPTY();dbPut();say('Память очищена','ok');run()}else{b.dataset.sure='1';b.textContent='Точно очистить? Нажмите ещё раз';b.classList.remove('ghost')}});
   document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const [f,t]=b.dataset.del.split('|');const P1=DB.periods.find(p=>p.from===f&&p.to===t);if(DRV.on&&P1){if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Удалить отчёт из базы?';b.classList.remove('ghost');return}driveDelete(P1.file).catch(e=>say(driveMsg(e),'err'));return}DB.periods=DB.periods.filter(p=>!(p.from===f&&p.to===t));dbPut();run()});
@@ -1445,7 +1617,7 @@ async function cfApply(){
   const res1=ingest(items);
   if(items.length)dbPut();
   if(res1.pend)askDates(res1.pend);
-  if(res1.toFact){tab='fact';if(!GEN||GEN.factOnly||GEN.trOnly)GEN={factOnly:true,at:Date.now()}}
+  if(res1.toFact){tab='fact';if(!GEN||GEN.factOnly||GEN.trOnly)GEN={factOnly:true,sec:'sklad',at:Date.now()}}
   report(res1.out,[...bad,...res1.bad]);run();
 }
 const take=(kind,file)=>takeMany([file]);
@@ -1469,11 +1641,17 @@ $('pCancel').onclick=()=>{up.pending=null;$('pend').hidden=true};
   z.addEventListener('drop',e=>{e.preventDefault();z.classList.remove('on');const f=[...e.dataTransfer.files];if(f.length)takeMany(f)});
 });
 document.querySelectorAll('[role=tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;try{localStorage.setItem('zk-tab',tab)}catch(e){}show()});
+// файлы можно бросить в любое место страницы
+{let dc=0;const has=e=>[...(e.dataTransfer&&e.dataTransfer.types||[])].includes('Files');
+document.addEventListener('dragenter',e=>{if(!has(e))return;dc++;document.body.classList.add('dragon')});
+document.addEventListener('dragleave',e=>{if(!has(e))return;dc=Math.max(0,dc-1);if(!dc)document.body.classList.remove('dragon')});
+document.addEventListener('dragover',e=>{if(has(e))e.preventDefault()});
+document.addEventListener('drop',e=>{if(!has(e))return;e.preventDefault();dc=0;document.body.classList.remove('dragon');if(e.target.closest&&e.target.closest('#dAll'))return;const f=[...e.dataTransfer.files];if(f.length)takeMany(f)});}
 const PIDS=['pLead','pCycle','pSafe','pMax','pMinTr','pMult','pHL','pRound','pTr','pRC'];
 try{const sv=JSON.parse(localStorage.getItem('zk-params')||'{}');PIDS.forEach(i=>{if(sv[i]!=null){const e=$(i);if(e.type==='checkbox')e.checked=sv[i];else e.value=sv[i]}})}catch(e){}
 $('pf').addEventListener('input',()=>{try{const sv={};PIDS.forEach(i=>{const e=$(i);sv[i]=e.type==='checkbox'?e.checked:e.value});localStorage.setItem('zk-params',JSON.stringify(sv))}catch(e){}});
 $('pf').addEventListener('input',run);
-$('closeRep').onclick=()=>{GEN=null;$('nFact').textContent='Приходная накладная из 1С';tab='learn';run()};
+$('closeRep').onclick=()=>{const sc=GEN&&GEN.sec;GEN=null;$('nFact').textContent='Приходная накладная из 1С';if(sc&&SECT[sc])SEC=sc;tab=SECT[SEC].tabs[0];run()};
 $('pf').addEventListener('submit',e=>e.preventDefault());
 {const z=$('dAll'),i=$('fAll');i.onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)takeMany(f)};
  z.addEventListener('dragover',e=>{e.preventDefault();z.classList.add('on')});z.addEventListener('dragleave',()=>z.classList.remove('on'));
@@ -1721,7 +1899,7 @@ async function driveSync(){
     }
     await loadProducts();
     FACTS=list.filter(f=>f.kind==='fact'&&MEMC[f.id]).map(f=>({id:f.id,name:f.name,created_at:f.created_at,p:MEMC[f.id].p}));priceRebuild();
-    if(!up.facts.length){let nm=[];try{nm=JSON.parse(localStorage.getItem(FOPEN)||'[]')}catch(e){}const back=FACTS.filter(f=>nm.includes(f.name));if(back.length){up.facts=back.map(f=>({name:f.name,p:f.p,at:f.created_at}));if(!GEN){GEN={factOnly:true,at:Date.now()};tab='fact'}}}
+    if(!up.facts.length){let nm=[];try{nm=JSON.parse(localStorage.getItem(FOPEN)||'[]')}catch(e){}const back=FACTS.filter(f=>nm.includes(f.name));if(back.length){up.facts=back.map(f=>({name:f.name,p:f.p,at:f.created_at}));if(!GEN){GEN={factOnly:true,sec:'sklad',at:Date.now()};tab='fact'}}}
     {const {data:od,error:e4}=await DRV.sb.from('zakup_orders').select('id,grp,items,created_at,created_by').gte('created_at',new Date(Date.now()-200*DAY).toISOString()).order('created_at');if(!e4)ORDERS=od||[]}
     const {data:set,error:e3}=await DRV.sb.from('zakup_settings').select('mult,last_order,aliases,suppliers,learned,item_sup').eq('id',1).maybeSingle();
     if(e3)throw e3;
@@ -1823,7 +2001,7 @@ async function driveTake(items,bad){
   }
   driveBar();
   if(pend)askDates(pend);
-  if(toFact){tab='fact';if(!GEN||GEN.factOnly||GEN.trOnly)GEN={factOnly:true,at:Date.now()}}
+  if(toFact){tab='fact';if(!GEN||GEN.factOnly||GEN.trOnly)GEN={factOnly:true,sec:'sklad',at:Date.now()}}
   report(out,bad);run();
   const stk=items.filter(g=>g.k.startsWith('stock')).map(g=>g.name);if(stk.length&&touched)tgStockAlert(stk);
   if(DRV.role!=='viewer'&&!DRV.archiving)archiveOld();
