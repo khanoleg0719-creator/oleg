@@ -208,6 +208,8 @@ button.pri{background:var(--em);border-color:var(--em);color:#111}
 .panel h3{font-size:18px;margin:28px 0 8px}
 .panel .sub{color:var(--mute);margin:0 0 14px;font-size:15px;max-width:90ch}
 td.z{color:var(--mute)}
+th.nn,td.nn{min-width:0!important;width:46px;text-align:right;color:var(--mute);font-variant-numeric:tabular-nums;padding-right:6px}
+th.nn+th,td.nn+td{text-align:left;white-space:normal;min-width:220px}
 img.ph{width:48px;height:48px;object-fit:contain;border-radius:8px;background:#fff;border:1px solid var(--line);vertical-align:middle}
 td.pc{width:60px;padding:4px 6px}
 td.pc,th.pc{min-width:0!important;width:64px}
@@ -1390,6 +1392,7 @@ function show(){
   });
   on('deadXl',()=>{const L=deadStock();const a=[['Магазин','Товар','Остаток','Без продаж, дн.','Другие магазины продали','Сумма','Куда перебросить'],...L.map(x=>[short(x.s),x.it,x.st,x.win,x.net,x.val?Math.round(x.val):'',x.to.map(([t,q])=>short(t)+' — '+q).join('; ')])];const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=[{wch:16},{wch:44},{wch:9},{wch:10},{wch:12},{wch:12},{wch:40}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Залежавшийся товар');saveFile(`Залежавшийся товар ${stamp()}.xlsx`,XLSX.write(wb,{bookType:'xlsx',type:'array'}))});
   if($('tgBox')&&DRV.on)tgLoad();
+  numberTables($('view'));
   if($('hTeam')||$('hPts')||$('hPos'))homeLoad();
   if($('bossBody')){bossLoad();$('bossM').onchange=e=>{BOSS.month=e.target.value;bossLoad()}}
   {const q=$('supQ');if(q){q.oninput=()=>{SQ=q.value;supSearch()};$('supF').onchange=e=>{SF=e.target.value;supSearch()};supSearch()}}
@@ -1710,7 +1713,26 @@ async function loadBase(file){
   catch(e){say('Это не файл базы закупа','err')}
 }
 $('bSave').onclick=saveBase;
-function sheetsData(){
+function sheetsData(){return numbered(sheetsData0())}
+function numbered(S){
+  // нумерация товаров в каждом листе, где есть товары
+  return S.map(t=>{if(!t.head.includes('Товар'))return t;let n=0;
+    return {...t,head:['№',...t.head],rows:t.rows.map(r=>/^Итого/i.test(String(r[0]))?['',...r]:[++n,...r])}});
+}
+function numberTables(root){
+  // № в начале каждой таблицы с товарами; в таблицах с маршрутами счёт начинается заново у каждого маршрута
+  root.querySelectorAll('table').forEach(tb=>{
+    if(tb.dataset.nn)return;const hr=tb.tHead&&tb.tHead.rows[0];if(!hr||![...hr.cells].some(c=>/^Товар/.test(c.textContent.trim())))return;
+    tb.dataset.nn=1;const th=document.createElement('th');th.className='nn';th.textContent='№';hr.insertBefore(th,hr.cells[0]);
+    let n=0;for(const tbd of tb.tBodies)for(const tr of tbd.rows){
+      if(tr.classList.contains('route')){n=0;if(tr.cells[0])tr.cells[0].colSpan=(tr.cells[0].colSpan||1)+1;continue}
+      const td=document.createElement('td');td.className='nn';const t0=tr.cells[0]?tr.cells[0].textContent.trim():'';
+      if(!/^Итого/i.test(t0)&&tr.cells.length>1)td.textContent=++n;tr.insertBefore(td,tr.cells[0]);
+    }
+    if(tb.tFoot)for(const tr of tb.tFoot.rows){const td=document.createElement('td');td.className='nn';tr.insertBefore(td,tr.cells[0])}
+  });
+}
+function sheetsData0(){
   const r=res,S=[];
   const used=new Set();const shName=(F,i)=>{const m=String(F.doc||'').match(/№\s*([\w-]+)/);let n=('Приход '+(m?m[1]:i+1)).replace(/[\\/?*\[\]:]/g,' ').slice(0,31);while(used.has(n))n=n.slice(0,28)+' '+(i+1);used.add(n);return n};
   const factSheets=()=>r.facts.map((F,i)=>({name:shName(F,i),head:['Товар','Заказано','Пришло','Кратность',...r.shops.map(short)],rows:F.rows.map(x=>[x.it,x.ord==null?'':x.ord,x.q,x.md,...r.shops.map(s=>x.give[s]||'')]),keys:F.rows.map(x=>x.k)}));
@@ -1738,7 +1760,7 @@ function sheetsData(){
 }
 function book(){
   const wb=XLSX.utils.book_new();
-  for(const t of sheetsData()){const a=[t.head,...t.rows];const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=a[0].map((_,i)=>({wch:i?12:42}));XLSX.utils.book_append_sheet(wb,ws,t.name)}
+  for(const t of sheetsData()){const a=[t.head,...t.rows];const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=a[0].map((h,i)=>({wch:h==='№'?5:h==='Товар'?42:i===0?24:12}));XLSX.utils.book_append_sheet(wb,ws,t.name)}
   return XLSX.write(wb,{bookType:'xlsx',type:'array'});
 }
 async function photoBytes(k){const p=PK(k);if(!p||!p.url)return null;try{const r=await fetch(p.url);if(!r.ok)return null;return new Uint8Array(await r.arrayBuffer())}catch(e){return null}}
@@ -1748,7 +1770,7 @@ async function bookPhotos(){
   for(const t of sheetsData()){
     const ws=wb.addWorksheet(t.name),ph=!!(t.keys&&t.keys.some(k=>PK(k)&&PK(k).url));
     const head=ph?['Фото',...t.head]:t.head;ws.addRow(head).font={bold:true};
-    ws.columns=head.map((h,i)=>({width:ph&&i===0?12:(i===(ph?1:0)?44:13)}));
+    ws.columns=head.map((h,i)=>({width:ph&&i===0?12:h==='№'?6:h==='Товар'?44:(i===(ph?1:0)?24:13)}));
     for(let i=0;i<t.rows.length;i++){
       const row=ws.addRow(ph?['',...t.rows[i]]:t.rows[i]);
       if(ph){row.height=62;const b=await photoBytes(t.keys[i]);if(b){const id=wb.addImage({buffer:b,extension:'jpeg'});ws.addImage(id,{tl:{col:0.1,row:i+1.08},ext:{width:76,height:76}})}row.alignment={vertical:'middle'}}
