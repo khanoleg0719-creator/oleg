@@ -104,6 +104,7 @@ button.pri{background:var(--em);border-color:var(--em);color:#111}
 .cal .cadd{min-height:26px;padding:0;border:1px dashed var(--line);background:transparent;color:var(--mute);font-size:16px;border-radius:7px;font-weight:400}.cal .cadd:hover{border-color:var(--ink);color:var(--ink)}
 .ob{font-size:13px;font-weight:600;padding:3px 9px;border-radius:999px;justify-self:start;white-space:nowrap}.ob.formed{background:light-dark(#fff1bf,#3a3110);color:light-dark(#7a5a00,#FCC92B)}.ob.sent{background:light-dark(#e3f5ec,#0d2d20);color:var(--emd)}
 .tg1.formed{box-shadow:inset 4px 0 0 var(--em)}.tg1.sent{box-shadow:inset 4px 0 0 #2f9e5b}
+.today button.ghost{background:transparent;color:var(--ink);border-color:var(--ink)}
 .cal .c.formed{background:light-dark(#fff1bf,#3a3110);border-color:transparent}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -421,7 +422,7 @@ function sentOn(g,dI){return ORDERS.some(o=>iso(new Date(o.created_at))===dI&&St
 function formedOn(g,dI){const s=supOf(g);return !!(s&&(s.fd||[]).includes(dI))}
 function ordState(g,dI){return sentOn(g,dI)?'sent':formedOn(g,dI)?'formed':null}
 function ordBadge(g,dI){const st=ordState(g,dI);if(!st)return '';const s=supOf(g)||{},fl=s.fl&&s.fl.d===dI?s.fl:null;
-  return st==='sent'?'<span class="ob sent">✓ заказ отправлен</span>':`<span class="ob formed">◐ заказ сформирован${fl?` в ${fl.t}${fl.by?' · '+esc(who(fl.by)):''}`:''} — не отправлен</span>`}
+  return st==='sent'?'<span class="ob sent">✓ заказ отправлен</span>':`<span class="ob formed">● заказ сформирован${fl?` в ${fl.t}${fl.by?' · '+esc(who(fl.by)):''}`:''} — не отправлен</span>`}
 function schedOn(g,dI){const s=supOf(g);if(!s)return false;if((s.extra||[]).includes(dI))return 'extra';if((s.skip||[]).includes(dI))return false;const mv=s.moved;if(mv&&mv.to===dI)return 'mv';if(mv&&mv.from===dI)return false;return !!(s.days&&s.days.includes(wdOf(pd(dI))))}
 function nextSched(g,from){for(let i=1;i<=21;i++){const d=new Date(from);d.setDate(d.getDate()+i);if(schedOn(g,iso(d)))return d}return null}
 const todayGroups=names=>{const t=iso(new Date());return names.filter(g=>schedOn(g,t))};
@@ -941,8 +942,8 @@ function calGrid(weeks){
   let h=(S.length?'':'<p class="sub">Графика пока нет — нажмите «+» в нужном дне, чтобы добавить поставщика.</p>')+'<div class="calh">'+WDN.map(x=>`<span>${x}</span>`).join('')+'</div><div class="cal">';
   for(let i=0;i<7*weeks;i++){const d=new Date(mon);d.setDate(mon.getDate()+i);const dI=iso(d),past=dI<tI;
     const L=S.map(g=>[g,schedOn(g,dI)]).filter(x=>x[1]);
-    h+=`<div class="${dI===tI?'td':past?'past':''}" data-cd="${dI}"><span class="d">${d.getDate()} ${d.toLocaleDateString('ru-RU',{month:'short'}).replace('.','')}${dI===tI?' · сегодня':''}</span>${L.map(([g,k])=>{const st=ordState(g,dI),ok=st==='sent',fm=st==='formed',one=k==='extra'||k==='mv';return `<${ed&&!past?'button':'span'} class="c ${ok?'done':fm?'formed':past?'miss':''} ${one?'mv':''}" ${ed&&!past?`data-cg="${esc(g)}" data-cd="${dI}" data-ck="${k===true?'reg':k}"`:''} title="${esc(g)}${ok?' — заказ отправлен':fm?' — заказ сформирован, не отправлен':past?' — заказа не было':''}${one?' (разово)':''}">${ok?'✓ ':fm?'◐ ':''}${esc(g)}</${ed&&!past?'button':'span'}>`}).join('')}${ed&&!past?`<button class="cadd" data-cadd="${dI}" title="Добавить поставщика на этот день">+</button>`:''}</div>`}
-  return h+`</div><div class="lgd"><span><i style="background:light-dark(#fff1bf,#3a3110)"></i>◐ сформирован, не отправлен</span><span><i style="background:light-dark(#e3f5ec,#0d2d20)"></i>✓ заказ отправлен</span><span><i style="background:light-dark(#fde7ea,#3a1016)"></i>день прошёл, заказа нет</span><span><i style="border:1px dashed var(--mute)"></i>разово: добавлен или перенесён</span>${ed?'<span>Нажмите на поставщика, чтобы перенести или убрать; «+» — добавить</span>':''}</div>`;
+    h+=`<div class="${dI===tI?'td':past?'past':''}" data-cd="${dI}"><span class="d">${d.getDate()} ${d.toLocaleDateString('ru-RU',{month:'short'}).replace('.','')}${dI===tI?' · сегодня':''}</span>${L.map(([g,k])=>{const st=ordState(g,dI),ok=st==='sent',fm=st==='formed',one=k==='extra'||k==='mv';return `<${ed&&!past?'button':'span'} class="c ${ok?'done':fm?'formed':past?'miss':''} ${one?'mv':''}" ${ed&&!past?`data-cg="${esc(g)}" data-cd="${dI}" data-ck="${k===true?'reg':k}"`:''} title="${esc(g)}${ok?' — заказ отправлен':fm?' — заказ сформирован, не отправлен':past?' — заказа не было':''}${one?' (разово)':''}">${ok?'✓ ':fm?'● ':''}${esc(g)}</${ed&&!past?'button':'span'}>`}).join('')}${ed&&!past?`<button class="cadd" data-cadd="${dI}" title="Добавить поставщика на этот день">+</button>`:''}</div>`}
+  return h+`</div><div class="lgd"><span><i style="background:light-dark(#fff1bf,#3a3110)"></i>● сформирован, не отправлен</span><span><i style="background:light-dark(#e3f5ec,#0d2d20)"></i>✓ заказ отправлен</span><span><i style="background:light-dark(#fde7ea,#3a1016)"></i>день прошёл, заказа нет</span><span><i style="border:1px dashed var(--mute)"></i>разово: добавлен или перенесён</span>${ed?'<span>Нажмите на поставщика, чтобы перенести или убрать; «+» — добавить</span>':''}</div>`;
 }
 async function homeLoad(){
   if(!DRV.on){['hPts','hPos'].forEach(id=>{const e=$(id);if(e)e.hidden=true});const tm=$('hTeam');if(tm)tm.closest('.hsec').hidden=true;return}
