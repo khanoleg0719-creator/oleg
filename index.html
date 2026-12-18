@@ -1193,27 +1193,41 @@ function run(){try{res=calc();if(GEN)kpi();show();memText()}catch(e){say(e.messa
 /* ---------- загрузка файлов ---------- */
 const KIND={stockA:'остатки',stockB:'остатки',salesA:'продажи',salesB:'продажи',fact:'приходная накладная',mult:'справочник кратностей'};
 function mergeStock(s,file){
+  // несколько отчётов остатков одного поставщика дополняют друг друга: по каждому товару и магазину берётся самый свежий отчёт,
+  // магазины, которых нет в отчёте, не трогаются
   const date=dateFromName(file)||iso(new Date());
   const S=DB.stock=DB.stock||{stores:[],data:{},dates:{},date:date,file:''};
-  if(!S.dates)S.dates={};
+  if(!S.dates)S.dates={};if(!S.sd)S.sd={};
   const byKey={};for(const n in S.data)byKey[key(n)]=n;
+  const cover=s.stores&&s.stores.length?s.stores:null;
   let n=0,older=0;
   for(const it in s.data){
-    const k=key(it);
-    if(S.dates[k]&&S.dates[k]>date){older++;continue}
-    if(byKey[k])delete S.data[byKey[k]];
-    S.data[it]=s.data[it];S.dates[k]=date;(S.src=S.src||{})[k]=grpOf(file);n++;
+    const k=key(it),nv=s.data[it]||{};
+    let nm=byKey[k];if(nm&&nm!==it){S.data[it]=S.data[nm];delete S.data[nm]}nm=it;byKey[k]=it;
+    const cur=S.data[it]=S.data[it]||{};
+    let sd=S.sd[k];if(!sd){sd=S.sd[k]={};if(S.dates[k])for(const st of Object.keys(cur))sd[st]=S.dates[k]}
+    const sts=cover||Object.keys(nv);let used=0;
+    for(const st of sts){if((sd[st]||'')>date)continue;used++;sd[st]=date;if(nv[st])cur[st]=nv[st];else delete cur[st]}
+    if(!used){older++;continue}
+    if(!S.dates[k]||date>S.dates[k])S.dates[k]=date;(S.src=S.src||{})[k]=grpOf(file);n++;
   }
-  s.stores.forEach(x=>{if(!S.stores.includes(x))S.stores.push(x)});
+  (s.stores||[]).forEach(x=>{if(!S.stores.includes(x))S.stores.push(x)});
   if(date>=(S.date||'')){S.date=date;S.file=file}
   DB.snaps=DB.snaps||[];let sn=DB.snaps.find(x=>x.date===date);if(!sn){sn={date,data:{}};DB.snaps.push(sn)}
-  for(const it in s.data)sn.data[key(it)]=s.data[it];
+  for(const it in s.data){const k=key(it),o=sn.data[k]={...(sn.data[k]||{})},nv=s.data[it]||{};for(const st of (cover||Object.keys(nv))){if(nv[st])o[st]=nv[st];else delete o[st]}}
   DB.snaps.sort((a,b)=>a.date<b.date?-1:1);if(DB.snaps.length>40)DB.snaps=DB.snaps.slice(-40);
   return{n,older,date};
 }
 function addPeriod(P0){
   // тот же поставщик и пересекающиеся даты: если новый период стыкуется с краем старого — вычитаем его из старого и укорачиваем; иначе заменяем товары
-  const K=keysOf(P0),hit=[];
+  const K=keysOf(P0),hit=[],cov=P0.stores&&P0.stores.length?new Set(P0.stores):null,g0=grpOf(P0.file);
+  const twin=DB.periods.find(q=>q.from===P0.from&&q.to===P0.to&&(sameSrc(q,P0)||(g0!=='БЕЗ ГРУППЫ'&&grpOf(q.file)===g0)));
+  if(twin){
+    // второй отчёт за тот же период (другие магазины или другие товары) дополняет первый
+    for(const it in P0.sales){const o=twin.sales[it]=twin.sales[it]||{},nv=P0.sales[it];for(const st of (cov?[...cov]:Object.keys(nv))){if(nv[st])o[st]=nv[st];else delete o[st]}if(!Object.keys(o).length)delete twin.sales[it]}
+    twin.stores=[...new Set([...(twin.stores||[]),...(P0.stores||[])])];twin.parts=(twin.parts||1)+1;delete twin._k;
+    return `продажи ${ru(P0.from)}–${ru(P0.to)} объединены с отчётом за тот же период (${twin.parts} отчёта, ${twin.stores.length} магазинов)`;
+  }
   const addD=(x,n)=>{const d=pd(x);d.setDate(d.getDate()+n);return iso(d)};
   DB.periods.forEach(q=>{if(q.to<P0.from||q.from>P0.to||!sameSrc(q,P0))return;
     let nf=null,nt=null;
@@ -1224,7 +1238,7 @@ function addPeriod(P0){
       for(const it in P0.sales){const o=q.sales[it];if(!o)continue;for(const s in P0.sales[it]){if(o[s]!=null){o[s]=Math.max(0,o[s]-P0.sales[it][s]);if(!o[s])delete o[s]}}if(!Object.keys(o).length)delete q.sales[it]}
       hit.push(ru(q.from)+'–'+ru(q.to)+' → '+ru(nf)+'–'+ru(nt));q.from=nf;q.to=nt;
     }else{
-      for(const it of Object.keys(q.sales))if(K.has(key(it)))delete q.sales[it];
+      for(const it of Object.keys(q.sales))if(K.has(key(it))){if(cov){for(const st of Object.keys(q.sales[it]))if(cov.has(st))delete q.sales[it][st];if(!Object.keys(q.sales[it]).length)delete q.sales[it]}else delete q.sales[it]}
       hit.push(ru(q.from)+'–'+ru(q.to));
     }
     delete q._k;
@@ -1344,6 +1358,20 @@ function cfNote0(o){
   return['ok',''];
 }
 const dmy=s=>{const [y,m,d]=s.split('-');return d+'.'+m+'.'+y};
+function sameReport(a,b){
+  // тот же отчёт, выгруженный заново (те же магазины и почти те же товары) — его можно заменить
+  const ka=new Set(Object.keys(a.sales||a.data||{}).map(key)),kb=new Set(Object.keys(b.sales||b.data||{}).map(key));
+  if(!ka.size||!kb.size)return false;let n=0;for(const k of ka)if(kb.has(k))n++;
+  const sa=new Set(a.stores||[]),sb=new Set(b.stores||[]);let m=0;for(const x of sa)if(sb.has(x))m++;
+  return n/Math.max(ka.size,kb.size)>=0.8&&m/Math.max(1,sa.size,sb.size)>=0.8;
+}
+function uniqName(name,g,taken){
+  const base=name.replace(/\.xlsx$/i,'');let i=1,nm=name;
+  for(;;){
+    if(!taken.has(nm)){const f=(DRV.files||[]).find(x=>x.name===nm&&!x.archived),c=f&&MEMC[f.id];if(!f||(c&&sameReport(c.p,g.p)))return nm}
+    i++;nm=`${base}_ч${i}.xlsx`;
+  }
+}
 function cfName(o){return o.kind==='sales'?`${o.grp}_продажи_${dmy(o.from)}-${dmy(o.to)}.xlsx`:o.kind==='stock'?`${o.grp}_остатки_${dmy(o.date)}.xlsx`:o.g.name}
 function cfDraw(){
   const box=$('cfm');if(!CF){box.hidden=true;box.innerHTML='';return}
@@ -1372,8 +1400,9 @@ async function cfApply(){
   if(wrong.length){say('Исправьте отмеченные красным: '+wrong.map(o=>o.g.name).join(', '),'err');return}
   const bad=CF.bad,items=[];
   let isCh=false;
+  const taken=new Set();
   for(const o of L){const g=o.g;
-    if(o.kind==='sales'||o.kind==='stock'){const {nw}=itemsDiff(o);DB.itemSup=DB.itemSup||{};nw.forEach(k=>{DB.itemSup[k]=o.grp;isCh=true});DB.sup=DB.sup||{};if(!DB.sup[o.grp]){DB.sup[o.grp]={};isCh=true}g.orig=g.name;g.name=cfName(o);g.kk=true}
+    if(o.kind==='sales'||o.kind==='stock'){const {nw}=itemsDiff(o);DB.itemSup=DB.itemSup||{};nw.forEach(k=>{DB.itemSup[k]=o.grp;isCh=true});DB.sup=DB.sup||{};if(!DB.sup[o.grp]){DB.sup[o.grp]={};isCh=true}g.orig=g.name;g.name=uniqName(cfName(o),g,taken);taken.add(g.name);g.kk=true}
     if(o.kind==='catalog')g.p.grp=o.grp;
     items.push(g);
   }
@@ -1691,7 +1720,7 @@ function archivePlan(){
   for(const f of act){const t=f.kind.startsWith('sales')?'s':f.kind.startsWith('stock')?'t':null;if(!t)continue;const g=grpOf(f.name);
     const d=t==='s'?((datesFromName(f.name)||{}).to||String(f.created_at).slice(0,10)):(dateFromName(f.name)||String(f.created_at).slice(0,10));
     (G[g+'|'+t]=G[g+'|'+t]||[]).push({f,d})}
-  const out=[];for(const gk in G){const keep=gk.endsWith('|s')?KEEP_SALES:KEEP_STOCK;const L=G[gk].sort((a,b)=>a.d<b.d?1:a.d>b.d?-1:(a.f.created_at<b.f.created_at?1:-1));out.push(...L.slice(keep).map(x=>x.f))}
+  const out=[];for(const gk in G){const keep=gk.endsWith('|s')?KEEP_SALES:KEEP_STOCK;const ds=[...new Set(G[gk].map(x=>x.d))].sort().reverse().slice(0,keep);out.push(...G[gk].filter(x=>!ds.includes(x.d)).map(x=>x.f))}
   return out;
 }
 async function archiveOld(){
