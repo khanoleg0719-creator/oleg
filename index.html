@@ -106,6 +106,7 @@ button.pri{background:var(--em);border-color:var(--em);color:#111}
 .tg1.formed{box-shadow:inset 4px 0 0 var(--em)}.tg1.sent{box-shadow:inset 4px 0 0 #2f9e5b}
 .today button.ghost{background:transparent;color:var(--ink);border-color:var(--ink)}
 .cal .c.formed{background:light-dark(#fff1bf,#3a3110);border-color:transparent}
+details.trp{border:2px solid var(--em);border-radius:14px;padding:12px 16px;margin:0 0 18px;background:var(--bg)}details.trp>summary{cursor:pointer;font-weight:700;font-size:16px}details.trp .dgrid{margin-top:12px}details.trp input[type=number]{width:170px;min-height:40px;border:1.5px solid var(--line);border-radius:8px;padding:0 8px;background:var(--bg);color:var(--ink)}details.trp label.rad{display:inline-flex;gap:6px;align-items:center}details.trp label.rad input{width:18px;height:18px;accent-color:var(--em)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -823,7 +824,7 @@ function kpi(){
   if(GEN&&GEN.factOnly){const F=r.facts,shp=new Set();let unk=0;F.forEach(x=>x.rows.forEach(y=>{for(const s in y.give)if(y.give[s])shp.add(s);if(!y.known)unk++}));
     $('kpi').innerHTML=[['hl',fmt(f)+' шт',`приход по факту · ${F.length} ${F.length===1?'накладная':F.length<5?'накладные':'накладных'}, ${fn} позиций`],['',String(shp.size),'магазинов получат товар'],['',dd?fmt(st/dd)+' дн.':'—',`запас сети: ${fmt(st)} шт при ${fmt(dd)} шт/день`],['',String(unk),unk?'позиций без истории продаж — разложены поровну':'все позиции с историей продаж']].map(([c,b,s])=>`<div class="${c}"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');return}
   if(GEN&&GEN.trOnly){const it=new Set(r.trs.map(t=>t.it)).size,from=new Set(r.trs.map(t=>t.from)).size;
-    const rq=r.rcd.reduce((a,x)=>a+Object.values(x.give).reduce((b,c)=>b+c,0),0);$('kpi').innerHTML=[['hl',fmt(rq)+' шт',`со склада по магазинам · ${r.rcd.length} позиций`],['',fmt(tq)+' шт',`между магазинами · ${routes} маршрутов, ${it} товаров`],['',dd?fmt(st/dd)+' дн.':'—',`запас сети: ${fmt(st)} шт при ${fmt(dd)} шт/день`],['',String(zero),`товар продаётся, а в магазине ноль · ${fmt(dead)} шт лежат без продаж`]].map(([c,b,s])=>`<div class="${c}"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');return}
+    const rq=r.rcd.reduce((a,x)=>a+Object.values(x.give).reduce((b,c)=>b+c,0),0);$('kpi').innerHTML=[...(GEN.part==='tr'?[]:[['hl',fmt(rq)+' шт',`со склада по магазинам · ${r.rcd.length} позиций`]]),['',fmt(tq)+' шт',`между магазинами · ${routes} маршрутов, ${it} товаров`],['',dd?fmt(st/dd)+' дн.':'—',`запас сети: ${fmt(st)} шт при ${fmt(dd)} шт/день`],['',String(zero),`товар продаётся, а в магазине ноль · ${fmt(dead)} шт лежат без продаж`]].map(([c,b,s])=>`<div class="${c}"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');return}
   $('kpi').innerHTML=[
     ['hl',fmt(o)+' шт',`заказ поставщику · ${oi} позиций`],
     r.facts.length?['',fmt(f)+' шт',`приход по факту · ${r.facts.length>1?r.facts.length+' накладных, ':''}${fn} позиций распределено`]:['',fmt(tq)+' шт',`перемещения · ${routes} маршрутов`],
@@ -1044,6 +1045,17 @@ function calAdd(dI){
     if(how==='w'){x.days=[...new Set([...(x.days||[]),wd])].sort();x.skip=(x.skip||[]).filter(d=>d!==dI)}else{x.skip=(x.skip||[]).filter(d=>d!==dI);if(!schedOn(g,dI))x.extra=[...(x.extra||[]),dI]}
     closeModal();await supSave(how==='w'?`✓ ${g}: заказ каждую неделю по ${WDN[wd-1]}`:`✓ ${g}: разовый заказ ${ru(dI)}`);
   };
+}
+// настройки перемещений прямо на экране перемещения
+function trPanel(G){
+  if(!GEN||!GEN.trOnly||GEN.part!=='tr'||!G.length)return '';
+  const ro=DRV.on&&DRV.role==='viewer',one=G.length===1,D=(DB.trset&&DB.trset.def)||{},SS=(DB.trset&&DB.trset.sup)||{},x=one?(SS[G[0]]||{}):{},p=res.p;
+  const v=f=>x[f]!=null?x[f]:(D[f]!=null?D[f]:''),ph={to:'как норма заказа',max:String(p.max),min:String(p.minTr),keep:'0'};
+  const inp=(f,l)=>`<label>${l}<input type="number" min="${f==='min'?1:0}" data-tp="${f}" value="${v(f)}" placeholder="${ph[f]}" ${ro?'disabled':''}></label>`;
+  return `<details class="trp" ${GEN.trpOpen?'open':''}><summary>⚙ Настройки перемещений${one?' — '+esc(G[0])+(Object.keys(x).length?' (свои)':' (общие)'):''}</summary>
+  <div class="dgrid">${inp('to','Пополнять до, дней продаж')}${inp('max','Излишек — свыше, дней продаж')}${inp('min','Не перемещать меньше, шт')}${inp('keep','Минимальный остаток на филиале, шт')}</div>
+  ${ro?'':`<div class="row" style="margin:12px 0 0;align-items:center"><label class="rad"><input type="radio" name="tpWho" value="sup" checked> ${one?'Только для '+esc(G[0]):'Для этих поставщиков ('+G.length+')'}</label><label class="rad"><input type="radio" name="tpWho" value="all"> Для всех поставщиков</label><button class="pri" id="tpApply">Применить и пересчитать</button></div>`}
+  <p class="sub" style="margin:8px 0 0">Все настройки по поставщикам — во вкладке «Перемещения» → «Настройки перемещений».</p></details>`;
 }
 let DIRO=null;
 async function delSup(g){
@@ -1358,10 +1370,11 @@ const views={
     </tbody></table></div>`;
   },
   tr(){
-    if(!res.trs.length)return `<h2>Перемещения</h2><p class="sub">${res.p.tr?'Перемещать нечего: там, где не хватает, нет излишков в других магазинах. Пороги задаются во вкладке «Настройки перемещений».':'Перемещения выключены в параметрах.'}</p>`;
+    if(!res.trs.length)return `${trPanel((GEN&&GEN.groups)||[])}<h2>Перемещения</h2><p class="sub">${res.p.tr?'Перемещать нечего: там, где не хватает, нет излишков в других магазинах. Пороги задаются во вкладке «Настройки перемещений».':'Перемещения выключены в параметрах.'}</p>`;
     const g={};res.trs.forEach(t=>{(g[t.from+'\u0000'+t.to]=g[t.from+'\u0000'+t.to]||[]).push(t)});
     const R=Object.entries(g).sort((a,b)=>{const [f1,t1]=a[0].split('\u0000'),[f2,t2]=b[0].split('\u0000');return byShop(t1,t2)||byShop(f1,f2)});
-    return `<h2>Перемещения между магазинами</h2><p class="sub">${res.rcd.length?'Только то, что не закрыл склад (см. «Со склада»). ':''}Сгруппировано по маршрутам: один маршрут — одна поездка. Берём излишек там, где запас больше ${res.p.max} дн., и везём туда, где не хватает до нормы. Минимум ${res.p.minTr} шт.</p>
+    const G0=(GEN&&GEN.groups)||[],T0=TRof(G0[0],res.p);
+    return `${trPanel(G0)}<h2>Перемещения между магазинами</h2><p class="sub">${res.rcd.length?'Остаток склада уже учтён — его отгружает Анна. ':''}Сгруппировано по маршрутам: один маршрут — одна поездка. ${G0.length===1?`Сейчас: пополняем ${T0.to!=null?'до '+T0.to+' дн. продаж':'до нормы заказа'}, излишек — свыше ${T0.max} дн., не меньше ${T0.min} шт${T0.keep?`, на филиале остаётся не меньше ${T0.keep} шт`:''}.`:''}</p>
     <div class="scroll"><table><thead><tr><th>Товар</th><th>Шт</th></tr></thead><tbody>
     ${R.map(([k,L])=>{const [f,t]=k.split('\u0000');return `<tr class="route"><td colspan="2">${esc(short(f))} → ${esc(short(t))} · ${fmt(L.reduce((s,x)=>s+x.q,0))} шт</td></tr>`+L.map(x=>`<tr><td>${esc(x.it)}</td><td class="go">${fmt(x.q)}</td></tr>`).join('')}).join('')}
     </tbody></table></div>`;
@@ -1447,7 +1460,7 @@ function show(){
   renderNav();
   document.querySelectorAll('[role=tab]').forEach(b=>b.hidden=!allow.includes(b.dataset.t));
   $('xl').hidden=mode==='learn';$('sent').hidden=mode!=='rep'||demo();$('sent').textContent=GEN&&GEN.sentAt?'✓ В истории':'Заказ отправлен';$('sent').title='Отметить, что заказ отправлен поставщику: он попадёт в историю и в работу сотрудника';$('sent').disabled=!!(GEN&&GEN.sentAt)||(DRV.on&&DRV.role==='viewer');$('trDone').hidden=mode!=='trm'||demo()||!DRV.on||!res.trs.length||part==='rc';$('trDone').textContent=GEN&&GEN.trDoneAt?'✓ Перемещение записано':'Перемещение между магазинами выполнено';$('trDone').disabled=!!(GEN&&GEN.trDoneAt)||(DRV.on&&DRV.role==='viewer');$('rcDone').hidden=mode!=='trm'||demo()||!DRV.on||!res.rcd.length||part==='tr';$('rcDone').textContent=GEN&&GEN.rcDoneAt?'✓ Отгрузка записана':'Отгрузка со склада выполнена';$('rcDone').disabled=!!(GEN&&GEN.rcDoneAt)||(DRV.on&&DRV.role==='viewer');$('closeRep').hidden=mode==='learn';
-  $('kpiSec').hidden=mode==='learn';$('parSec').hidden=mode==='learn';
+  $('kpiSec').hidden=mode==='learn';$('parSec').hidden=mode==='learn'||(mode==='trm'&&part==='tr');
   if(mode!=='learn'){const t=new Date(GEN.at);$('repHead').innerHTML=`<b>${mode==='fact'?'Распределение прихода':mode==='trm'?'Перемещения между магазинами':'Заказ'}</b><span>${mode==='fact'?esc([...new Set(res.facts.map(F=>F.sup).filter(Boolean))].join(', ')):'Поставщики: '+esc(GEN.groups.join(', '))} · сформирован ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}</span>`}
   document.querySelectorAll('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
   $('view').innerHTML=(mode==='learn'&&up.facts.length?`<div class="today"><b>Не убрано в базу накладных: ${up.facts.length}</b><span>${esc(up.facts.map(f=>f.name).join(', '))}</span><button id="showFacts">Открыть распределение прихода</button></div>`:'')+views[tab]();
@@ -1507,6 +1520,15 @@ function show(){
     DB.trset={def,sup};dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}say(`✓ Настройки перемещений сохранены${Object.keys(sup).length?` · свои у ${Object.keys(sup).length} поставщиков`:''}`,'ok');run();
   });
   on0('trReset',async()=>{if(!confirm('Убрать отдельные настройки у всех поставщиков? Останутся только общие.'))return;DB.trset={...(DB.trset||{}),sup:{}};dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}say('✓ Настройки поставщиков сброшены','ok');run()});
+  {const tp=document.querySelector('details.trp');if(tp)tp.addEventListener('toggle',()=>{if(GEN)GEN.trpOpen=tp.open})}
+  on0('tpApply',async()=>{
+    const box=document.querySelector('details.trp'),o={};box.querySelectorAll('[data-tp]').forEach(i=>{if(i.value!==''){const f=i.dataset.tp,n=Math.max(f==='min'?1:0,Math.round(+i.value));if(isFinite(n))o[f]=n}});
+    if(o.to!=null&&o.max!=null&&o.max<o.to){say('«Излишек свыше» не может быть меньше «Пополнять до»','err');return}
+    const who=box.querySelector('[name=tpWho]:checked').value;DB.trset=DB.trset||{};
+    if(who==='all'){DB.trset.def=o;for(const g of GEN.groups){const x=(DB.trset.sup||{})[g];if(x){['to','max','min','keep'].forEach(f=>delete x[f]);if(!Object.keys(x).length)delete DB.trset.sup[g]}}}
+    else{DB.trset.sup=DB.trset.sup||{};for(const g of GEN.groups){const off=(DB.trset.sup[g]||{}).off;DB.trset.sup[g]={...o,...(off?{off}:{})};if(!Object.keys(DB.trset.sup[g]).length)delete DB.trset.sup[g]}}
+    GEN.trpOpen=true;dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}say(who==='all'?'✓ Настройки перемещений сохранены для всех поставщиков':'✓ Настройки перемещений сохранены для '+GEN.groups.join(', '),'ok');run();
+  });
   numberTables($('view'));
   if($('hTeam')||$('hPts')||$('hPos'))homeLoad();
   if($('bossBody')){bossLoad();$('bossM').onchange=e=>{BOSS.month=e.target.value;bossLoad()}}
