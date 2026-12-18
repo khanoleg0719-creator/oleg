@@ -107,6 +107,8 @@ button.pri{background:var(--em);border-color:var(--em);color:#111}
 .today button.ghost{background:transparent;color:var(--ink);border-color:var(--ink)}
 .cal .c.formed{background:light-dark(#fff1bf,#3a3110);border-color:transparent}
 details.trp{border:2px solid var(--em);border-radius:14px;padding:12px 16px;margin:0 0 18px;background:var(--bg)}details.trp>summary{cursor:pointer;font-weight:700;font-size:16px}details.trp .dgrid{margin-top:12px}details.trp input[type=number]{width:170px;min-height:40px;border:1.5px solid var(--line);border-radius:8px;padding:0 8px;background:var(--bg);color:var(--ink)}details.trp label.rad{display:inline-flex;gap:6px;align-items:center}details.trp label.rad input{width:18px;height:18px;accent-color:var(--em)}
+.dnr{display:grid;gap:8px;margin:14px 0 0;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg)}.dnh{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.dnh .ghost.sm{min-height:30px;padding:0 10px;font-size:13px}
+.dng{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px 14px}.dng label{display:flex;gap:8px;align-items:center;font-size:15px}.dng input{width:19px;height:19px;accent-color:var(--em)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -709,7 +711,7 @@ function alloc(total,st,d,shops,m){
 // настройки перемещений: общие + по поставщику; пусто — как в расчёте заказа
 function TRof(g,p){
   const D=(DB.trset&&DB.trset.def)||{},S=(DB.trset&&DB.trset.sup&&DB.trset.sup[g])||{},v=(a,b,c)=>a!=null&&a!==''?+a:b!=null&&b!==''?+b:c;
-  return {to:v(S.to,D.to,null),max:v(S.max,D.max,p.max),min:Math.max(1,v(S.min,D.min,p.minTr)),keep:Math.max(0,v(S.keep,D.keep,0)),off:!!(S.off)};
+  return {to:v(S.to,D.to,null),max:v(S.max,D.max,p.max),min:Math.max(1,v(S.min,D.min,p.minTr)),keep:Math.max(0,v(S.keep,D.keep,0)),off:!!(S.off),nod:Array.isArray(S.nod)?S.nod:(Array.isArray(D.nod)?D.nod:[])};
 }
 function calc(){
   const p=P();if(GEN&&GEN.trOnly){p.tr=true;p.useRC=true}const T=p.lead+p.cycle+p.safe,V=view();
@@ -764,7 +766,7 @@ function calc(){
       for(const s of sh.slice().sort((a,b)=>nt[b]-nt[a])){
         while(nt[s]>=TR.min){
           let src=null;const used=x=>trs.some(t=>t.it===it&&t.from===x&&t.to===s);
-          for(const x of sh){if(x===s||exc[x]<TR.min)continue;if(src===null||(used(x)&&!used(src))||(used(x)===used(src)&&exc[x]>exc[src]))src=x}
+          for(const x of sh){if(x===s||exc[x]<TR.min||TR.nod.includes(x))continue;if(src===null||(used(x)&&!used(src))||(used(x)===used(src)&&exc[x]>exc[src]))src=x}
           const q=src?Math.min(nt[s],exc[src]):0;if(q<TR.min)break;
           nt[s]-=q;need[s]=Math.max(0,need[s]-q);exc[src]-=q;se[s]+=q;se[src]-=q;trs.push({it,from:src,to:s,q});
         }
@@ -1046,6 +1048,11 @@ function calAdd(dI){
     closeModal();await supSave(how==='w'?`✓ ${g}: заказ каждую неделю по ${WDN[wd-1]}`:`✓ ${g}: разовый заказ ${ru(dI)}`);
   };
 }
+function donorBox(nod,attr,dis){
+  const L=(res.shops||[]).slice().sort(byShop),on=L.filter(x=>!nod.includes(x)).length;
+  return `<div class="dnr" ${attr}><div class="dnh"><b>Магазины-доноры</b> — откуда можно забирать товар <span class="z">· отмечено ${on} из ${L.length}</span>${dis?'':' <button type="button" class="ghost sm" data-dall="1">Все</button><button type="button" class="ghost sm" data-dall="0">Ни одного</button>'}</div><div class="dng">${L.map(x=>`<label><input type="checkbox" data-dnr="${esc(x)}" ${nod.includes(x)?'':'checked'} ${dis}> ${esc(short(x))}</label>`).join('')}</div><span class="z">Без галочки магазин товар не отдаёт, но получать может.</span></div>`;
+}
+const readNod=box=>box?[...box.querySelectorAll('[data-dnr]')].filter(i=>!i.checked).map(i=>i.dataset.dnr):null;
 // настройки перемещений прямо на экране перемещения
 function trPanel(G){
   if(!GEN||!GEN.trOnly||GEN.part!=='tr'||!G.length)return '';
@@ -1054,6 +1061,7 @@ function trPanel(G){
   const inp=(f,l)=>`<label>${l}<input type="number" min="${f==='min'?1:0}" data-tp="${f}" value="${v(f)}" placeholder="${ph[f]}" ${ro?'disabled':''}></label>`;
   return `<details class="trp" ${GEN.trpOpen?'open':''}><summary>⚙ Настройки перемещений${one?' — '+esc(G[0])+(Object.keys(x).length?' (свои)':' (общие)'):''}</summary>
   <div class="dgrid">${inp('to','Пополнять до, дней продаж')}${inp('max','Излишек — свыше, дней продаж')}${inp('min','Не перемещать меньше, шт')}${inp('keep','Минимальный остаток на филиале, шт')}</div>
+  ${donorBox(Array.isArray(x.nod)?x.nod:(D.nod||[]),'id="tpDnr"',ro?'disabled':'')}
   ${ro?'':`<div class="row" style="margin:12px 0 0;align-items:center"><label class="rad"><input type="radio" name="tpWho" value="sup" checked> ${one?'Только для '+esc(G[0]):'Для этих поставщиков ('+G.length+')'}</label><label class="rad"><input type="radio" name="tpWho" value="all"> Для всех поставщиков</label><button class="pri" id="tpApply">Применить и пересчитать</button></div>`}
   <p class="sub" style="margin:8px 0 0">Все настройки по поставщикам — во вкладке «Перемещения» → «Настройки перемещений».</p></details>`;
 }
@@ -1280,15 +1288,15 @@ const views={
   trset(){
     const {names}=supStats(),D=(DB.trset&&DB.trset.def)||{},SS=(DB.trset&&DB.trset.sup)||{},ro=DRV.on&&DRV.role==='viewer',dis=ro?'disabled':'',p=res.p;
     const inp=(a,f,v,ph)=>`<input type="number" min="${f==='min'?1:0}" ${a} data-tf="${f}" value="${v??''}" placeholder="${esc(ph)}" ${dis} style="width:160px;min-height:40px;border:1.5px solid var(--line);border-radius:8px;padding:0 8px;background:var(--bg);color:var(--ink)">`;
-    const own=g=>{const x=SS[g]||{};return x.off||['to','max','min','keep'].some(f=>x[f]!=null&&x[f]!=='')};
+    const own=g=>{const x=SS[g]||{};return x.off||Array.isArray(x.nod)||['to','max','min','keep'].some(f=>x[f]!=null&&x[f]!=='')};
     return `<h2>Настройки перемещений</h2><p class="sub">Только для перемещений между магазинами. График заказов, норма заказа и отгрузка со склада от них не меняются; заказ лишь учитывает готовые перемещения — что перевезут между магазинами, заказывать не нужно. Сначала общие настройки для всех поставщиков; ниже можно задать другие для отдельных поставщиков или исключить поставщика из перемещений. Пустое поле — берётся общее.</p>
     <h3>Для всех поставщиков</h3>
-    <div class="dgrid" id="trDef"><label>Пополнять магазин до, дней продаж${inp('','to',D.to,'как норма заказа')}</label><label>Излишек у магазина — всё, что свыше, дней продаж${inp('','max',D.max,String(p.max))}</label><label>Не перемещать меньше, шт${inp('','min',D.min,String(p.minTr))}</label><label>Минимальный остаток на филиале, шт${inp('','keep',D.keep,'0 — не задан')}</label></div>
+    <div class="dgrid" id="trDef"><label>Пополнять магазин до, дней продаж${inp('','to',D.to,'как норма заказа')}</label><label>Излишек у магазина — всё, что свыше, дней продаж${inp('','max',D.max,String(p.max))}</label><label>Не перемещать меньше, шт${inp('','min',D.min,String(p.minTr))}</label><label>Минимальный остаток на филиале, шт${inp('','keep',D.keep,'0 — не задан')}</label></div>${donorBox(D.nod||[],'id="trDnr"',dis)}
     <p class="sub" style="margin-top:8px">Пример: «пополнять до 7», «излишек свыше 30» — магазину, где товара меньше чем на 7 дней продаж, привезут из магазина, где его больше чем на 30 дней (и из магазинов, где он не продаётся). «Минимальный остаток 3»: у магазина-отправителя всегда остаётся не меньше 3 шт, а магазину, где товар продаётся, довезут хотя бы до 3 шт.</p>
     <h3>По поставщикам</h3>
     <div class="sbar"><input type="search" id="trQ" placeholder="Поиск поставщика"><select id="trF"><option value="">Все поставщики</option><option value="own">Только со своими настройками</option></select></div>
-    <div class="scroll"><table class="stack" id="trTbl"><thead><tr><th>Поставщик</th><th>Пополнять до, дн.</th><th>Излишек свыше, дн.</th><th>Не меньше, шт</th><th>Мин. остаток, шт</th><th>Не перемещать</th></tr></thead><tbody>
-    ${names.map(g=>{const x=SS[g]||{};return `<tr data-trs="${esc(g)}" data-own="${own(g)?1:0}"><td><b>${esc(g)}</b>${own(g)?' <span class="z">свои</span>':''}</td><td>${inp('','to',x.to,D.to!=null&&D.to!==''?String(D.to):'общее')}</td><td>${inp('','max',x.max,D.max!=null&&D.max!==''?String(D.max):String(p.max))}</td><td>${inp('','min',x.min,D.min!=null&&D.min!==''?String(D.min):String(p.minTr))}</td><td>${inp('','keep',x.keep,D.keep!=null&&D.keep!==''?String(D.keep):'0')}</td><td><input type="checkbox" data-tf="off" ${x.off?'checked':''} ${dis} style="width:22px;height:22px;accent-color:var(--em)"></td></tr>`}).join('')}
+    <div class="scroll"><table class="stack" id="trTbl"><thead><tr><th>Поставщик</th><th>Пополнять до, дн.</th><th>Излишек свыше, дн.</th><th>Не меньше, шт</th><th>Мин. остаток, шт</th><th>Доноры</th><th>Не перемещать</th></tr></thead><tbody>
+    ${names.map(g=>{const x=SS[g]||{};return `<tr data-trs="${esc(g)}" data-own="${own(g)?1:0}"><td><b>${esc(g)}</b>${own(g)?' <span class="z">свои</span>':''}</td><td>${inp('','to',x.to,D.to!=null&&D.to!==''?String(D.to):'общее')}</td><td>${inp('','max',x.max,D.max!=null&&D.max!==''?String(D.max):String(p.max))}</td><td>${inp('','min',x.min,D.min!=null&&D.min!==''?String(D.min):String(p.minTr))}</td><td>${inp('','keep',x.keep,D.keep!=null&&D.keep!==''?String(D.keep):'0')}</td><td class="z">${Array.isArray(x.nod)?`свои: ${(res.shops||[]).length-x.nod.length} из ${(res.shops||[]).length}`:'общие'}</td><td><input type="checkbox" data-tf="off" ${x.off?'checked':''} ${dis} style="width:22px;height:22px;accent-color:var(--em)"></td></tr>`}).join('')}
     </tbody></table></div>
     ${ro?'':`<div class="row" style="margin-top:14px"><button class="pri" id="trSave">Сохранить настройки перемещений</button><button class="ghost" id="trReset">Сбросить настройки поставщиков</button></div>`}`;
   },
@@ -1515,17 +1523,21 @@ function show(){
   {const q=$('trQ'),f=$('trF');if(q){const ap=()=>{const v=q.value.trim().toLowerCase();document.querySelectorAll('[data-trs]').forEach(r=>r.hidden=(!!v&&!r.dataset.trs.toLowerCase().includes(v))||(f.value==='own'&&r.dataset.own!=='1'))};q.oninput=ap;f.onchange=ap}}
   on0('trSave',async()=>{
     const rd=el=>{const o={};el.querySelectorAll('[data-tf]').forEach(i=>{const f=i.dataset.tf;if(f==='off'){if(i.checked)o.off=true}else if(i.value!==''){const v=Math.max(f==='min'?1:0,Math.round(+i.value));if(isFinite(v))o[f]=v}});return o};
-    const def=rd($('trDef')),sup={};document.querySelectorAll('[data-trs]').forEach(r=>{const o=rd(r);if(Object.keys(o).length)sup[r.dataset.trs]=o});
+    const def=rd($('trDef')),sup={},old=(DB.trset&&DB.trset.sup)||{};const nd=readNod($('trDnr'));if(nd&&nd.length&&nd.length>=(res.shops||[]).length){say('Отметьте хотя бы один магазин-донор','err');return}if(nd&&nd.length)def.nod=nd;
+    document.querySelectorAll('[data-trs]').forEach(r=>{const o=rd(r),g=r.dataset.trs;if(old[g]&&Array.isArray(old[g].nod))o.nod=old[g].nod;if(Object.keys(o).length)sup[g]=o});
     if(def.to!=null&&def.max!=null&&def.max<def.to){say('«Излишек свыше» не может быть меньше «Пополнять до»','err');return}
     DB.trset={def,sup};dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}say(`✓ Настройки перемещений сохранены${Object.keys(sup).length?` · свои у ${Object.keys(sup).length} поставщиков`:''}`,'ok');run();
   });
   on0('trReset',async()=>{if(!confirm('Убрать отдельные настройки у всех поставщиков? Останутся только общие.'))return;DB.trset={...(DB.trset||{}),sup:{}};dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}say('✓ Настройки поставщиков сброшены','ok');run()});
+  document.querySelectorAll('.dnr').forEach(bx=>{const upd=()=>{const L=bx.querySelectorAll('[data-dnr]'),n=[...L].filter(i=>i.checked).length,z=bx.querySelector('.dnh .z');if(z)z.textContent=`· отмечено ${n} из ${L.length}`};
+    bx.querySelectorAll('[data-dall]').forEach(b=>b.onclick=()=>{bx.querySelectorAll('[data-dnr]').forEach(i=>i.checked=b.dataset.dall==='1');upd()});bx.querySelectorAll('[data-dnr]').forEach(i=>i.onchange=upd)});
   {const tp=document.querySelector('details.trp');if(tp)tp.addEventListener('toggle',()=>{if(GEN)GEN.trpOpen=tp.open})}
   on0('tpApply',async()=>{
     const box=document.querySelector('details.trp'),o={};box.querySelectorAll('[data-tp]').forEach(i=>{if(i.value!==''){const f=i.dataset.tp,n=Math.max(f==='min'?1:0,Math.round(+i.value));if(isFinite(n))o[f]=n}});
     if(o.to!=null&&o.max!=null&&o.max<o.to){say('«Излишек свыше» не может быть меньше «Пополнять до»','err');return}
+    const nod=readNod($('tpDnr'));if(nod&&nod.length>=(res.shops||[]).length){say('Отметьте хотя бы один магазин-донор','err');return}const Dn=((DB.trset&&DB.trset.def)||{}).nod||[];if(nod&&!(nod.length===Dn.length&&nod.every(x=>Dn.includes(x))))o.nod=nod;
     const who=box.querySelector('[name=tpWho]:checked').value;DB.trset=DB.trset||{};
-    if(who==='all'){DB.trset.def=o;for(const g of GEN.groups){const x=(DB.trset.sup||{})[g];if(x){['to','max','min','keep'].forEach(f=>delete x[f]);if(!Object.keys(x).length)delete DB.trset.sup[g]}}}
+    if(who==='all'){DB.trset.def=o;for(const g of GEN.groups){const x=(DB.trset.sup||{})[g];if(x){['to','max','min','keep','nod'].forEach(f=>delete x[f]);if(!Object.keys(x).length)delete DB.trset.sup[g]}}}
     else{DB.trset.sup=DB.trset.sup||{};for(const g of GEN.groups){const off=(DB.trset.sup[g]||{}).off;DB.trset.sup[g]={...o,...(off?{off}:{})};if(!Object.keys(DB.trset.sup[g]).length)delete DB.trset.sup[g]}}
     GEN.trpOpen=true;dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}say(who==='all'?'✓ Настройки перемещений сохранены для всех поставщиков':'✓ Настройки перемещений сохранены для '+GEN.groups.join(', '),'ok');run();
   });
