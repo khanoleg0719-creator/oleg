@@ -77,9 +77,9 @@ async function daily(force: boolean) {
   const { data: s } = await db.from("zakup_settings").select("suppliers,tg_daily").eq("id", 1).maybeSingle();
   if (!force && s?.tg_daily === today) return { skipped: "уже отправлено сегодня" };
   const wd = now.getUTCDay() === 0 ? 7 : now.getUTCDay();
-  const sup = (s?.suppliers || {}) as Record<string, { days?: number[]; moved?: { from?: string; to?: string } }>;
-  // разовый перенос: сегодня — те, кого перенесли на сегодня; кого перенесли с сегодня — завтра
-  const list = Object.keys(sup).filter((g) => { const mv = sup[g].moved; if (mv?.to === today) return true; if (mv?.from === today) return false; return (sup[g].days || []).includes(wd); }).sort();
+  const sup = (s?.suppliers || {}) as Record<string, { days?: number[]; extra?: string[]; skip?: string[]; moved?: { from?: string; to?: string } }>;
+  // график по дням недели + разовые изменения из календаря: добавлен (extra), убран (skip), перенесён (moved)
+  const list = Object.keys(sup).filter((g) => { const x = sup[g]; if ((x.extra || []).includes(today)) return true; if ((x.skip || []).includes(today)) return false; const mv = x.moved; if (mv?.to === today) return true; if (mv?.from === today) return false; return (x.days || []).includes(wd); }).sort();
   await db.from("zakup_settings").update({ tg_daily: today }).eq("id", 1);
   if (!list.length) return { sent: 0, groups: [] };
   const text = `Доброе утро! Сегодня, ${WD[now.getUTCDay()]} ${today.slice(8, 10)}.${today.slice(5, 7)}, заказ поставщикам:\n• ${list.join("\n• ")}\n\nПрограмма: ${APP}`;
