@@ -16,7 +16,7 @@ h1,h2{font-weight:800;line-height:1.05;margin:0}
 .wrap{max-width:1240px;margin:0 auto;padding:0 20px}
 button,input,select{font:inherit;font-size:16px}
 button{min-height:44px;border-radius:10px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);padding:0 18px;font-weight:600;cursor:pointer}
-button.ghost{background:transparent;color:var(--ink)}
+button.ghost{background:transparent;color:var(--ink)}button.ghost.danger{color:#b42318;border-color:#b42318;margin-left:auto}
 :focus-visible{outline:3px solid var(--em);outline-offset:2px}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:14px}
@@ -784,7 +784,7 @@ function dirBody(g){
   return `${none?'':`<h3>Реквизиты</h3><div class="dgrid">${inp('contact','Менеджер','text','Имя')}${inp('phone','Телефон или Telegram','text','+998…')}${inp('minSum','Минимальный заказ, сум','number','')}${inp('note','Заметка','text','например: заказ до 12:00')}</div>
   <h3>Условия</h3><div class="dgrid"><div class="wd">${WDN.map((n,i)=>`<label><input type="checkbox" data-dd="${i+1}" ${(s0.days||[]).includes(i+1)?'checked':''} ${dis}>${n}</label>`).join('')}</div>${inp('lead','Привозят через, дней','number',res.p.lead)}${inp('period','Заказ на, дней продаж','number',s0.days&&s0.days.length?'до след. заказа':res.p.cycle)}${inp('safe','Страховой запас, дней','number',res.p.safe)}</div>
   <h3>Магазины</h3><p class="sub">${st0(s0,auto,shops)}</p><div class="wd shops">${shops.map(x=>`<label><input type="checkbox" data-ds="${esc(x)}" ${(s0.stores||[]).includes(x)?'checked':''} ${dis}>${esc(short(x))}</label>`).join('')}</div>
-  ${ro?'':`<div class="row" style="margin:10px 0"><button data-dsave="${esc(g)}">Сохранить карточку</button>${K.length?'':`<button class="ghost" data-ddel="${esc(g)}">Удалить поставщика</button>`}</div>`}`}
+  ${ro?'':`<div class="row" style="margin:10px 0"><button data-dsave="${esc(g)}">Сохранить карточку</button>${none?'':`<button class="ghost danger" data-ddel="${esc(g)}" title="Убрать поставщика из программы: карточка и график удаляются, его отчёты уходят в архив">Удалить поставщика</button>`}</div>`}`}
   <h3>Товары · ${K.length}</h3>${K.length?`<input type="search" class="dq" placeholder="Поиск товара у ${esc(none?'нераспределённых':g)}" style="min-height:40px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;font:inherit;width:100%;max-width:420px;margin:0 0 8px">
   <div class="scroll"><table class="stack"><thead><tr><th>Товар</th><th>Кратность</th>${ro?'':'<th>Поставщик</th>'}</tr></thead><tbody>${K.map(k=>`<tr data-dn="${esc((res.names[k]||k).toLowerCase())}"><td>${esc(res.names[k]||k)}${(DB.itemSup||{})[k]?' <span class="z">· закреплён</span>':''}</td><td>${multInput(k,'o',(PK(k)&&PK(k).mult)||res.p.mult)}</td>${ro?'':`<td><select data-mv="${esc(k)}">${(none?['БЕЗ ГРУППЫ']:[]).concat(S).map(x=>`<option value="${esc(x)}"${x===g?' selected':''}>${esc(x==='БЕЗ ГРУППЫ'?'— выбрать —':x)}</option>`).join('')}</select></td>`}</tr>`).join('')}</tbody></table></div>`:'<p class="sub">Товаров пока нет — появятся после загрузки отчётов или справочника.</p>'}`;
 }
@@ -801,9 +801,36 @@ function dirBind(el,g){
     for(const f in o)if(o[f]==null||(Array.isArray(o[f])&&!o[f].length))delete o[f];
     DB.sup=DB.sup||{};DB.sup[g]=o;dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}say('✓ Карточка '+g+' сохранена','ok');DIRO=g;run();
   };
-  const dl=el.querySelector('[data-ddel]');if(dl)dl.onclick=async()=>{if(!confirm('Удалить поставщика '+g+' из справочника?'))return;delete DB.sup[g];dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}say('Поставщик '+g+' удалён','ok');run()};
+  const dl=el.querySelector('[data-ddel]');if(dl)dl.onclick=()=>delSup(g);
 }
 let DIRO=null;
+async function delSup(g){
+  // удалить поставщика: карточка и график — удаляются; его отчёты — в архив (обучение сохраняется); товары — «без поставщика»
+  const rep=(DRV.files||[]).filter(f=>!f.archived&&f.kind!=='fact'&&grpOf(f.name)===g);
+  const loc=DRV.on?[]:DB.periods.filter(p=>grpOf(p.file)===g);
+  const items=Object.keys(res.IG).filter(k=>res.IG[k]===g).length,prods=Object.keys(PROD).filter(k=>PROD[k].grp===g);
+  const nRep=DRV.on?rep.length:loc.length;
+  if(!confirm(`Удалить поставщика ${g}?\n\n• карточка, график и условия удалятся\n• отчётов в работе: ${nRep} — уйдут в архив (обучение программы сохранится)\n• товаров: ${items} — станут «без поставщика», кратности останутся\n\nЗаказ и перемещения по нему больше считаться не будут.`))return;
+  try{
+    if(DRV.on){
+      if(rep.length){
+        const upto=DB.periods.reduce((m,p)=>p.to>m?p.to:m,DB.learnedUpto||'');
+        const {error:e1}=await DRV.sb.from('zakup_settings').update({learned:{corr:DB.corr,log:DB.log.slice(-200),upto,at:new Date().toISOString()}}).eq('id',1);if(e1)throw e1;
+        const {error:e2}=await DRV.sb.from('zakup_reports').update({archived:true,archived_at:new Date().toISOString()}).in('id',rep.map(f=>f.id));if(e2)throw e2;
+        rep.forEach(f=>{f.archived=true;delete MEMC[f.id]});
+      }
+      if(prods.length){const {error:e3}=await DRV.sb.from('zakup_products').update({grp:null}).eq('grp',g);if(e3)throw e3}
+    }else{
+      DB.periods=DB.periods.filter(p=>grpOf(p.file)!==g);
+      const S=DB.stock;if(S&&S.src)for(const k in S.src)if(S.src[k]===g){const n=Object.keys(S.data).find(x=>key(x)===k);if(n)delete S.data[n];delete S.src[k];delete S.dates[k];if(S.sd)delete S.sd[k]}
+    }
+    prods.forEach(k=>{PROD[k].grp=null});
+    if(DB.sup)delete DB.sup[g];
+    for(const k in (DB.itemSup||{}))if(DB.itemSup[k]===g)delete DB.itemSup[k];
+    dbPut();if(DRV.on){clearTimeout(setT);await saveSettings();await driveSync()}
+    DIRO=null;say(`✓ Поставщик ${g} удалён${nRep?`, отчётов в архив: ${nRep}`:''}`,'ok');run();
+  }catch(e){say('Не удалось удалить '+g+': '+(DRV.on?driveMsg(e):e.message),'err')}
+}
 const BOSS={month:null};
 const NAMES={'anna@tm.uz':'Анна','yana@tm.uz':'Яна','x.o.strong@mail.ru':'Олег'};
 const who=e=>NAMES[e]||String(e||'').split('@')[0];
