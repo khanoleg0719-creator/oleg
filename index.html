@@ -708,7 +708,7 @@ function alloc(total,st,d,shops,m){
 // настройки перемещений: общие + по поставщику; пусто — как в расчёте заказа
 function TRof(g,p){
   const D=(DB.trset&&DB.trset.def)||{},S=(DB.trset&&DB.trset.sup&&DB.trset.sup[g])||{},v=(a,b,c)=>a!=null&&a!==''?+a:b!=null&&b!==''?+b:c;
-  return {to:v(S.to,D.to,null),max:v(S.max,D.max,p.max),min:Math.max(1,v(S.min,D.min,p.minTr)),off:!!(S.off)};
+  return {to:v(S.to,D.to,null),max:v(S.max,D.max,p.max),min:Math.max(1,v(S.min,D.min,p.minTr)),keep:Math.max(0,v(S.keep,D.keep,0)),off:!!(S.off)};
 }
 function calc(){
   const p=P();if(GEN&&GEN.trOnly){p.tr=true;p.useRC=true}const T=p.lead+p.cycle+p.safe,V=view();
@@ -739,7 +739,7 @@ function calc(){
     for(const s of sh){
       d[s]=r[s]||0;st[s]=Math.max(0,S[s]||0);net+=st[s];netD+=d[s];
       const t=Math.ceil(d[s]*T);need[s]=Math.max(0,t-st[s]);
-      const tk=TR.to!=null?Math.ceil(d[s]*TR.to):t;exc[s]=Math.max(0,Math.floor(st[s]-Math.max(tk,d[s]*TR.max)));
+      const tk=TR.to!=null?Math.ceil(d[s]*TR.to):t;exc[s]=Math.max(0,Math.floor(st[s]-Math.max(tk,d[s]*TR.max,TR.keep)));
       const c=cov[s];c.d+=d[s];c.st+=st[s];if(d[s]>0&&st[s]===0)c.zero++;if(!d[s]&&st[s])c.dead+=st[s];
     }
     const need0=Object.values(need).reduce((a,b)=>a+b,0);
@@ -759,7 +759,7 @@ function calc(){
     // 2) потом перемещения между магазинами — только то, что склад не закрыл
     // настройки перемещений — свои у Яны, отдельно от заказа: до скольких дней пополнять, что считать излишком, минимум, исключённые поставщики
     if(p.tr&&!TR.off){
-      const nt={};for(const s of sh)nt[s]=TR.to!=null?Math.max(0,Math.ceil(d[s]*TR.to)-se[s]):need[s];
+      const nt={};for(const s of sh){nt[s]=TR.to!=null?Math.max(0,Math.ceil(d[s]*TR.to)-se[s]):need[s];if(TR.keep&&d[s]>0)nt[s]=Math.max(nt[s],TR.keep-se[s])}
       for(const s of sh.slice().sort((a,b)=>nt[b]-nt[a])){
         while(nt[s]>=TR.min){
           let src=null;const used=x=>trs.some(t=>t.it===it&&t.from===x&&t.to===s);
@@ -1268,15 +1268,15 @@ const views={
   trset(){
     const {names}=supStats(),D=(DB.trset&&DB.trset.def)||{},SS=(DB.trset&&DB.trset.sup)||{},ro=DRV.on&&DRV.role==='viewer',dis=ro?'disabled':'',p=res.p;
     const inp=(a,f,v,ph)=>`<input type="number" min="${f==='min'?1:0}" ${a} data-tf="${f}" value="${v??''}" placeholder="${esc(ph)}" ${dis} style="width:160px;min-height:40px;border:1.5px solid var(--line);border-radius:8px;padding:0 8px;background:var(--bg);color:var(--ink)">`;
-    const own=g=>{const x=SS[g]||{};return x.off||['to','max','min'].some(f=>x[f]!=null&&x[f]!=='')};
+    const own=g=>{const x=SS[g]||{};return x.off||['to','max','min','keep'].some(f=>x[f]!=null&&x[f]!=='')};
     return `<h2>Настройки перемещений</h2><p class="sub">Только для перемещений между магазинами. График заказов, норма заказа и отгрузка со склада от них не меняются; заказ лишь учитывает готовые перемещения — что перевезут между магазинами, заказывать не нужно. Сначала общие настройки для всех поставщиков; ниже можно задать другие для отдельных поставщиков или исключить поставщика из перемещений. Пустое поле — берётся общее.</p>
     <h3>Для всех поставщиков</h3>
-    <div class="dgrid" id="trDef"><label>Пополнять магазин до, дней продаж${inp('','to',D.to,'как норма заказа')}</label><label>Излишек у магазина — всё, что свыше, дней продаж${inp('','max',D.max,String(p.max))}</label><label>Не перемещать меньше, шт${inp('','min',D.min,String(p.minTr))}</label></div>
-    <p class="sub" style="margin-top:8px">Пример: «пополнять до 7», «излишек свыше 30» — магазину, где товара меньше чем на 7 дней продаж, привезут из магазина, где его больше чем на 30 дней (и из магазинов, где он не продаётся).</p>
+    <div class="dgrid" id="trDef"><label>Пополнять магазин до, дней продаж${inp('','to',D.to,'как норма заказа')}</label><label>Излишек у магазина — всё, что свыше, дней продаж${inp('','max',D.max,String(p.max))}</label><label>Не перемещать меньше, шт${inp('','min',D.min,String(p.minTr))}</label><label>Минимальный остаток на филиале, шт${inp('','keep',D.keep,'0 — не задан')}</label></div>
+    <p class="sub" style="margin-top:8px">Пример: «пополнять до 7», «излишек свыше 30» — магазину, где товара меньше чем на 7 дней продаж, привезут из магазина, где его больше чем на 30 дней (и из магазинов, где он не продаётся). «Минимальный остаток 3»: у магазина-отправителя всегда остаётся не меньше 3 шт, а магазину, где товар продаётся, довезут хотя бы до 3 шт.</p>
     <h3>По поставщикам</h3>
     <div class="sbar"><input type="search" id="trQ" placeholder="Поиск поставщика"><select id="trF"><option value="">Все поставщики</option><option value="own">Только со своими настройками</option></select></div>
-    <div class="scroll"><table class="stack" id="trTbl"><thead><tr><th>Поставщик</th><th>Пополнять до, дн.</th><th>Излишек свыше, дн.</th><th>Не меньше, шт</th><th>Не перемещать</th></tr></thead><tbody>
-    ${names.map(g=>{const x=SS[g]||{};return `<tr data-trs="${esc(g)}" data-own="${own(g)?1:0}"><td><b>${esc(g)}</b>${own(g)?' <span class="z">свои</span>':''}</td><td>${inp('','to',x.to,D.to!=null&&D.to!==''?String(D.to):'общее')}</td><td>${inp('','max',x.max,D.max!=null&&D.max!==''?String(D.max):String(p.max))}</td><td>${inp('','min',x.min,D.min!=null&&D.min!==''?String(D.min):String(p.minTr))}</td><td><input type="checkbox" data-tf="off" ${x.off?'checked':''} ${dis} style="width:22px;height:22px;accent-color:var(--em)"></td></tr>`}).join('')}
+    <div class="scroll"><table class="stack" id="trTbl"><thead><tr><th>Поставщик</th><th>Пополнять до, дн.</th><th>Излишек свыше, дн.</th><th>Не меньше, шт</th><th>Мин. остаток, шт</th><th>Не перемещать</th></tr></thead><tbody>
+    ${names.map(g=>{const x=SS[g]||{};return `<tr data-trs="${esc(g)}" data-own="${own(g)?1:0}"><td><b>${esc(g)}</b>${own(g)?' <span class="z">свои</span>':''}</td><td>${inp('','to',x.to,D.to!=null&&D.to!==''?String(D.to):'общее')}</td><td>${inp('','max',x.max,D.max!=null&&D.max!==''?String(D.max):String(p.max))}</td><td>${inp('','min',x.min,D.min!=null&&D.min!==''?String(D.min):String(p.minTr))}</td><td>${inp('','keep',x.keep,D.keep!=null&&D.keep!==''?String(D.keep):'0')}</td><td><input type="checkbox" data-tf="off" ${x.off?'checked':''} ${dis} style="width:22px;height:22px;accent-color:var(--em)"></td></tr>`}).join('')}
     </tbody></table></div>
     ${ro?'':`<div class="row" style="margin-top:14px"><button class="pri" id="trSave">Сохранить настройки перемещений</button><button class="ghost" id="trReset">Сбросить настройки поставщиков</button></div>`}`;
   },
@@ -1358,7 +1358,7 @@ const views={
     </tbody></table></div>`;
   },
   tr(){
-    if(!res.trs.length)return `<h2>Перемещения</h2><p class="sub">${res.p.tr?'Перемещать нечего: там, где не хватает, нет излишков в других магазинах. Порог излишка — «Максимум дней» и «Минимум перемещения» в настройках расчёта.':'Перемещения выключены в параметрах.'}</p>`;
+    if(!res.trs.length)return `<h2>Перемещения</h2><p class="sub">${res.p.tr?'Перемещать нечего: там, где не хватает, нет излишков в других магазинах. Пороги задаются во вкладке «Настройки перемещений».':'Перемещения выключены в параметрах.'}</p>`;
     const g={};res.trs.forEach(t=>{(g[t.from+'\u0000'+t.to]=g[t.from+'\u0000'+t.to]||[]).push(t)});
     const R=Object.entries(g).sort((a,b)=>{const [f1,t1]=a[0].split('\u0000'),[f2,t2]=b[0].split('\u0000');return byShop(t1,t2)||byShop(f1,f2)});
     return `<h2>Перемещения между магазинами</h2><p class="sub">${res.rcd.length?'Только то, что не закрыл склад (см. «Со склада»). ':''}Сгруппировано по маршрутам: один маршрут — одна поездка. Берём излишек там, где запас больше ${res.p.max} дн., и везём туда, где не хватает до нормы. Минимум ${res.p.minTr} шт.</p>
