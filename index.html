@@ -1088,6 +1088,7 @@ function trPanel(G){
 let CHKF='';
 const dz=(q,d)=>d>0?q/d:(q>0?Infinity:0);
 const dTxt=v=>!isFinite(v)?'∞':v<1&&v>0?'<1':String(Math.round(v));
+const ba=(q0,q1,d)=>d>0?`${dTxt(q0/d)} → ${dTxt(q1/d)} дн.`:`${fmt(q0||0)} → ${fmt(q1||0)} шт · без продаж`;
 const WHY={tr:{enough:'Хватает во всех магазинах',small:'Не хватает совсем немного — меньше минимума перемещения',noexc:'Не хватает, но излишка нигде нет — нужен заказ или склад',nod:'Излишек есть только у магазинов, которые не отдают (доноры выключены)',nosale:'Не продаётся ни в одном магазине',off:'Поставщик исключён из перемещений'},
   rc:{enough:'Магазинам хватает — со склада не нужно',box:'Магазинам нужно меньше коробки или коробок на складе не хватило'},
   order:{enough:'Хватает в магазинах до следующего заказа',covered:'Нехватку закроют склад и перемещения'}};
@@ -1418,7 +1419,7 @@ const views={
     res.rcd.forEach(x=>{const d=res.rate[x.k]||{},a=res.stB[x.k]||{},e=res.stEff[x.k]||{};for(const s in x.give){const F=[];
       if((d[s]||0)<0.2)F.push(`${short(s)} почти не продаёт: ${(d[s]||0).toFixed(1)} шт/день`);else if(dz(e[s],d[s])>30)F.push(`у ${short(s)} станет ${dTxt(dz(e[s],d[s]))} дн. запаса`);
       if(x.left===0)F.push('склад отдаёт этот товар до нуля');
-      (by[s]=by[s]||[]).push({k:x.k,it:x.it,q:x.give[s],md:x.md,f:F,was:`${dTxt(dz(a[s],d[s]))} → ${dTxt(dz(e[s],d[s]))} дн.`,rcw:`${fmt(x.rc)} → ${fmt(x.left)} шт`})}});
+      (by[s]=by[s]||[]).push({k:x.k,it:x.it,q:x.give[s],md:x.md,f:F,was:ba(a[s],e[s],d[s]),rcw:`${fmt(x.rc)} → ${fmt(x.left)} шт`})}});
     const AL=Object.values(by).flat(),W=AL.filter(x=>x.f.length).length,none={};for(const k in res.rcWhy)(none[res.rcWhy[k]]=none[res.rcWhy[k]]||[]).push(res.names[k]);
     const money=AL.reduce((a,x)=>{const pr=priceOf(x.k);return pr?a+pr*x.q:a},0),show=x=>CHKF!=='warn'||x.f.length;
     const S=Object.keys(by).sort(byShop);
@@ -1444,7 +1445,7 @@ const views={
     const W=res.trs.filter(x=>x._f.length).length,none={};for(const k in res.trWhy)(none[res.trWhy[k]]=none[res.trWhy[k]]||[]).push(res.names[k]);
     const money=res.trs.reduce((a,x)=>{const pr=priceOf(x.k);return pr?a+pr*x.q:a},0);
     const ok=new Set(res.trs.filter(x=>!x._f.length).map(x=>x.k+x.from+x.to)).size;
-    const bt=(x,w)=>{const d=res.rate[x.k]||{},a=res.stB[x.k]||{},e=res.stEff[x.k]||{};return `${dTxt(dz(a[w],d[w]))} → ${dTxt(dz(e[w],d[w]))} дн.`};
+    const bt=(x,w)=>{const d=res.rate[x.k]||{},a=res.stB[x.k]||{},e=res.stEff[x.k]||{};return ba(a[w],e[w],d[w])};
     const show=x=>CHKF!=='warn'||x._f.length;
     return `${trPanel(G0)}<h2>Перемещения между магазинами</h2>${chkStrip('tr',ok,W,none,money?fmt(res.trs.reduce((a,x)=>a+x.q,0))+' шт · '+sum$(money):'')}<p class="sub">${res.rcd.length?'Остаток склада уже учтён — его отгружает Анна. ':''}Сгруппировано по маршрутам: один маршрут — одна поездка. ${G0.length===1?`Сейчас: пополняем ${T0.to!=null?'до '+T0.to+' дн. продаж':'до нормы заказа'}, излишек — свыше ${T0.max} дн., не меньше ${T0.min} шт${T0.keep?`, на филиале остаётся не меньше ${T0.keep} шт`:''}.`:''} «Было → станет» — на сколько дней продаж хватит товара.</p>
     <div class="scroll"><table class="chkt"><thead><tr><th>Товар</th><th>Шт</th><th>Откуда: было → станет</th><th>Куда: было → станет</th></tr></thead><tbody>
