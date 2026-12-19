@@ -114,6 +114,7 @@ details.trp{border:2px solid var(--em);border-radius:14px;padding:12px 16px;marg
 .ckbar button.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--em)}
 .why{display:grid;gap:6px;margin:0 0 14px;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg)}.why summary{cursor:pointer;font-size:15px}.why p{margin:6px 0 4px 18px;font-size:13px;color:var(--mute)}
 tr.wrow td{background:light-dark(#fff7ed,#2a1d0c)}.fl{font-size:12.5px;color:var(--warn);margin-top:3px;font-weight:600;white-space:normal}
+.lst details.vbad{flex-basis:100%;font-size:13px}.lst details.vbad summary{cursor:pointer;color:var(--warn);font-weight:600}.lst details.vbad p{margin:6px 0 0;color:var(--mute)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -968,7 +969,7 @@ function calGrid(weeks){
   return h+`</div><div class="lgd"><span><i style="background:light-dark(#fff1bf,#3a3110)"></i>● сформирован, не отправлен</span><span><i style="background:light-dark(#e3f5ec,#0d2d20)"></i>✓ заказ отправлен</span><span><i style="background:light-dark(#fde7ea,#3a1016)"></i>день прошёл, заказа нет</span><span><i style="border:1px dashed var(--mute)"></i>разово: добавлен или перенесён</span>${ed?'<span>Нажмите на поставщика, чтобы перенести или убрать; «+» — добавить</span>':''}</div>`;
 }
 async function homeLoad(){
-  if(!DRV.on){['hPts','hPos'].forEach(id=>{const e=$(id);if(e)e.hidden=true});const tm=$('hTeam');if(tm)tm.closest('.hsec').hidden=true;return}
+  if(!DRV.on){['hPts','hPos'].forEach(id=>{const e=$(id);if(e)e.hidden=true});{const c=$('hCtl');if(c)c.closest('.hsec').hidden=true}const tm=$('hTeam');if(tm)tm.closest('.hsec').hidden=true;return}
   const m=iso(new Date()).slice(0,7),from=m+'-01T00:00:00+05:00',d=new Date(m+'-01');d.setMonth(d.getMonth()+1);const to=iso(d)+'T00:00:00+05:00';
   try{
     const [A,O,P]=await Promise.all([DRV.sb.from('zakup_actions').select('*').gte('created_at',from).lt('created_at',to),DRV.sb.from('zakup_orders').select('id,grp,items,created_by,created_at').gte('created_at',from).lt('created_at',to),DRV.sb.from('zakup_points').select('points').eq('id',1).maybeSingle()]);
@@ -976,6 +977,7 @@ async function homeLoad(){
     const T=tally(P.data,O.data,A.data,null),me=T.U[DRV.user],sc=me&&T.score(me);
     const hp=$('hPts');if(hp){if(sc){hp.innerHTML=`<span>Мои баллы за месяц</span><b>${sc.v} <small>из ${T.pt.goal} до премии</small></b><i><u style="width:${Math.min(100,Math.round(sc.v/T.pt.goal*100))}%"></u></i>`}else hp.hidden=true}
     const hs=$('hPos');if(hs){const x=me||{trPos:0},pl=T.pt.plans[DRV.user];hs.innerHTML=`<span>Позиций в перемещениях за месяц</span><b>${fmt(x.trPos)}${pl&&pl.norm?` <small>из ${fmt(pl.norm)}</small>`:''}</b>`}
+    const hc=$('hCtl');if(hc)hc.innerHTML=ctlRows(A.data||[],homeKind());
     const tm=$('hTeam');if(tm){const tI=iso(new Date()),day=x=>iso(new Date(x.created_at))===tI,P2={};
       (O.data||[]).filter(day).forEach(o=>{const p=P2[o.created_by]=P2[o.created_by]||{o:0,t:0,r:0,f:0};p.o++});
       (A.data||[]).filter(day).forEach(a=>{const p=P2[a.created_by]=P2[a.created_by]||{o:0,t:0,r:0,f:0};if(a.kind==='transfer')p.t+=a.positions;else if(a.kind==='rc')p.r+=a.positions;else if(a.kind==='fact')p.f++});
@@ -1099,6 +1101,36 @@ function chkStrip(kind,ok,warn,none,money){
   ${CHKF==='none'?`<div class="why">${Object.entries(none).filter(([,L])=>L.length).map(([c,L])=>`<details><summary><b>${L.length}</b> · ${esc(WHY[kind][c]||c)}</summary><p>${L.slice(0,300).map(esc).join(' · ')}${L.length>300?' …':''}</p></details>`).join('')}</div>`:''}`;
 }
 const flagHtml=F=>F.length?`<div class="fl">${F.map(x=>'⚠ '+esc(x)).join('<br>')}</div>`:'';
+// проверка выполнения: получатель должен «вырасти» на перемещённое (с учётом продаж между двумя остатками)
+function verifyAct(a){
+  const m=a&&a.meta;if(!m||!Array.isArray(m.lines)||!m.lines.length)return null;
+  const S=(DB.snaps||[]),P={};let ok=0,okQ=0,chQ=0,wait=0,last='';const bad=[];
+  for(const L of m.lines){const [k,it,from,to,q,base,d,sd]=L,p=P[k]=P[k]||{ok:0,bad:0,wait:0};
+    const sn=S.filter(x=>x.date>sd&&x.data[k]).pop();
+    if(!sn){wait++;p.wait++;continue}
+    if(sn.date>last)last=sn.date;chQ+=q;
+    const days=Math.max(0,Math.round((pd(sn.date)-pd(sd))/DAY)),now=(sn.data[k]||{})[to]||0,got=now-base+d*days;
+    if(got>=q*0.7){ok++;okQ+=q;p.ok++}else{p.bad++;bad.push({it,from,to,q,got:Math.max(0,Math.round(got))})}}
+  const n=m.lines.length,K=Object.values(P);
+  if(wait===n)return {st:'wait',n,wait,okPos:0,missPos:0,waitPos:K.length};
+  return {st:wait?'part':'done',n,ok,wait,pct:Math.round(okQ/Math.max(1,chQ)*100),bad,date:last,
+    okPos:K.filter(p=>p.ok&&!p.bad&&!p.wait).length,missPos:K.filter(p=>p.bad).length,waitPos:K.filter(p=>p.wait&&!p.bad).length};
+}
+function verTxt(v){if(!v)return '';if(v.st==='wait')return '⏳ ждёт новых остатков';return (v.pct>=95?'✓ ':'⚠ ')+`подтверждено ${v.pct}% (${v.ok} из ${v.n-v.wait} строк)`+(v.wait?` · ${v.wait} ждут остатков`:'')+(v.date?` · остатки на ${ru(v.date)}`:'')}
+function ctlRows(Ad,kind){
+  const lim=iso(new Date(Date.now()-14*DAY)),me=DRV.user,boss=kind==='boss',R=[];
+  if(kind!=='moves'){const D=deliveries();
+    ORDERS.filter(o=>iso(new Date(o.created_at))>=lim&&(boss||o.created_by===me)).forEach(o=>{
+      const e=D.find(x=>x.o&&x.o.id===o.id),dI=iso(new Date(o.created_at)),age=Math.round((today0()-pd(dI))/DAY),g=o.grp,s=supOf(String(g).split(/,\s*/)[0])||{},lead=s.lead!=null&&s.lead!==''?+s.lead:(res?res.p.lead:3);
+      const st=e?(e.fill>=0.95?['ok',`✓ привёз ${Math.round(e.fill*100)}% заказа`]:['warn',`⚠ привёз ${Math.round(e.fill*100)}% заказа${e.miss?' · недовоз '+e.miss+' поз.':''}`]):age>lead+2?['bad',`✗ накладной нет уже ${age} дн. (срок поставки ${lead} дн.)`]:['wait','⏳ ждёт поставки'];
+      R.push({t:o.created_at,h:`<div><i class="dot ${st[0]==='wait'?'':st[0]}"></i><b>Заказ ${esc(g)}</b><span class="z" style="flex:none">${ru(dI)}${boss?' · '+esc(who(o.created_by)):''}</span><span class="${st[0]==='bad'?'err':st[0]==='warn'?'warnc':st[0]==='ok'?'okc':''}">${st[1]}</span></div>`})})}
+  Ad.filter(a=>(a.kind==='transfer'||a.kind==='rc')&&iso(new Date(a.created_at))>=lim&&(boss||a.created_by===me)&&(kind!=='moves'||a.kind==='transfer')&&(kind!=='orders'||a.kind==='rc')).forEach(a=>{
+    const v=verifyAct(a),lvl=!v?'':v.st==='wait'?'':v.pct>=95?'ok':v.pct>=70?'warn':'bad',nm=a.kind==='rc'?'Отгрузка со склада':'Перемещение';
+    R.push({t:a.created_at,h:`<div><i class="dot ${lvl}"></i><b>${nm} ${esc(a.grp||'')}</b><span class="z" style="flex:none">${ru(iso(new Date(a.created_at)))}${boss?' · '+esc(who(a.created_by)):''} · ${a.positions} поз.</span><span class="${lvl==='bad'?'err':lvl==='warn'?'warnc':lvl==='ok'?'okc':''}">${v?esc(verTxt(v)):'записано до проверки по остаткам'}${v&&v.st!=='wait'?` · в баллы: ${v.okPos} из ${a.positions} поз.`:''}</span>
+      ${v&&v.bad&&v.bad.length?`<details class="vbad"><summary>Не подтвердилось: ${v.bad.length} строк</summary><p>${v.bad.slice(0,40).map(x=>`${esc(x.it)} — ${x.from?esc(short(x.from))+' → ':''}${esc(short(x.to))}: везли ${fmt(x.q)}, по остаткам видно ≈${fmt(x.got)}`).join('<br>')}${v.bad.length>40?'<br>…':''}</p></details>`:''}</div>`})});
+  R.sort((a,b)=>a.t<b.t?1:-1);
+  return R.length?R.slice(0,15).map(x=>x.h).join(''):'<div><span>За 2 недели ещё ничего не отмечено.</span></div>';
+}
 let DIRO=null;
 async function delSup(g){
   // удалить поставщика: карточка и график — удаляются; его отчёты — в архив (обучение сохраняется); товары — «без поставщика»
@@ -1132,10 +1164,10 @@ const NAMES={'anna@tm.uz':'Анна','yana@tm.uz':'Яна','x.o.strong@mail.ru':
 const who=e=>NAMES[e]||String(e||'').split('@')[0];
 function tally(Pd,Od,Ad,Td){
     const pt={goal:90,max:100,fact:1,rc:0.1,plans:{},...((Pd&&Pd.points)||{})};pt.plans=pt.plans||{};
-    const U={};const u=e=>U[e]=U[e]||{e,ord:0,ordPos:0,ordQty:0,tr:0,trPos:0,trQty:0,rc:0,rcPos:0,rcQty:0,fact:0,factPos:0,factQty:0};
+    const U={};const u=e=>U[e]=U[e]||{e,ord:0,ordPos:0,ordQty:0,tr:0,trPos:0,trQty:0,rc:0,rcPos:0,rcQty:0,fact:0,factPos:0,factQty:0,trWait:0,trMiss:0,rcWait:0,rcMiss:0};
     const team=(Td||[]).filter(t=>t.role!=='viewer');team.forEach(t=>u(t.email));
     (Od||[]).forEach(o=>{const x=u(o.created_by),it=Object.values(o.items||{});x.ord++;x.ordPos+=it.length;x.ordQty+=it.reduce((a,v)=>a+(v.q||0),0)});
-    (Ad||[]).forEach(a=>{const x=u(a.created_by);if(a.kind==='transfer'){x.tr+=a.units;x.trPos+=a.positions;x.trQty+=+a.qty}else if(a.kind==='rc'){x.rc+=a.units;x.rcPos+=a.positions;x.rcQty+=+a.qty}else if(a.kind==='fact'){x.fact+=a.units;x.factPos+=a.positions;x.factQty+=+a.qty}});
+    (Ad||[]).forEach(a=>{const x=u(a.created_by),v=(a.kind==='transfer'||a.kind==='rc')?verifyAct(a):null,cnt=f=>{if(!v){x[f+'Pos']+=a.positions;return}x[f+'Pos']+=v.okPos;x[f+'Wait']+=v.waitPos;x[f+'Miss']+=v.missPos};if(a.kind==='transfer'){x.tr+=a.units;cnt('tr');x.trQty+=+a.qty}else if(a.kind==='rc'){x.rc+=a.units;cnt('rc');x.rcQty+=+a.qty}else if(a.kind==='fact'){x.fact+=a.units;x.factPos+=a.positions;x.factQty+=+a.qty}});
     // баллы: норма месяца = 90 (премия); перевыполнение и накладные — сверху, но не больше 100; без нормы — меньше 90
     const MET={orders:['Заказы поставщикам',x=>x.ord,'заказов'],ordpos:['Позиции в заказах',x=>x.ordPos,'позиций'],trpos:['Позиции в перемещениях',x=>x.trPos,'позиций'],trrc:['Позиции: перемещения + со склада',x=>x.trPos+x.rcPos,'позиций']};
     const score=x=>{const pl=pt.plans[x.e];if(!pl||!pl.norm||!MET[pl.metric])return null;const done=MET[pl.metric][1](x),main=pt.goal*done/pl.norm,extra=x.fact*(pt.fact||0)+x.rcPos*(pt.rc||0);let v=main+extra;if(done<pl.norm)v=Math.min(v,pt.goal-0.1);return{done,norm:pl.norm,met:MET[pl.metric],main,extra,v:Math.min(pt.max,Math.round(v*10)/10)}};
@@ -1158,7 +1190,7 @@ async function bossLoad(){
       return `<div class="bcard${p!=null&&p>=pt.goal?' win':''}"><div class="bh"><b>${esc(who(x.e))}</b><span>${esc(x.e)}</span></div>
       ${sc?`<div class="bp"><b>${p}</b><span>из ${pt.max} баллов${p>=pt.goal?' · премия ✓':` · премия от ${pt.goal}`}</span></div>
       <div class="pbar"><i style="width:${pc}%"></i><u style="left:${gp}%"></u></div>
-      <div class="bn">${esc(sc.met[0])}: <b>${fmt(sc.done)} из ${fmt(sc.norm)}</b> ${sc.met[2]}${sc.done>=sc.norm?' · норма выполнена':` · осталось ${fmt(sc.norm-sc.done)}`}${fc!=null?` · при нынешнем темпе к концу месяца ≈ ${fmt(fc)}`:''}${sc.extra?` · +${Math.round(sc.extra*10)/10} за накладные и склад (засчитываются после нормы)`:''}</div>`:`<div class="bn">Норма не задана — баллы не считаются. Задайте ниже.</div>`}
+      <div class="bn">${esc(sc.met[0])}: <b>${fmt(sc.done)} из ${fmt(sc.norm)}</b> ${sc.met[2]}${sc.done>=sc.norm?' · норма выполнена':` · осталось ${fmt(sc.norm-sc.done)}`}${fc!=null?` · при нынешнем темпе к концу месяца ≈ ${fmt(fc)}`:''}${x.trWait||x.rcWait?` · ⏳ ждут проверки по остаткам: ${fmt(x.trWait+x.rcWait)} поз.`:''}${x.trMiss||x.rcMiss?` · <span class="err">не подтвердилось: ${fmt(x.trMiss+x.rcMiss)} поз.</span>`:''}${sc.extra?` · +${Math.round(sc.extra*10)/10} за накладные и склад (засчитываются после нормы)`:''}</div>`:`<div class="bn">Норма не задана — баллы не считаются. Задайте ниже.</div>`}
       <table><tbody>
       <tr><td>Заказы поставщикам</td><td><b>${x.ord}</b></td><td>${fmt(x.ordPos)} поз. · ${fmt(x.ordQty)} шт</td></tr>
       <tr><td>Перемещения</td><td><b>${x.tr}</b> маршр.</td><td>${fmt(x.trPos)} поз. · ${fmt(x.trQty)} шт</td></tr>
@@ -1288,16 +1320,19 @@ const views={
     const repList=(L)=>L.length?`<div class="lst">${L.map(g=>{const r=R[g];return `<div><i class="dot ${r.lvl}"></i><b>${esc(g)}</b><span class="${r.lvl==='bad'?'err':r.lvl==='warn'?'warnc':'okc'}">${esc(RDY[r.lvl])}${r.lvl!=='ok'?' — '+esc(r.L.filter(z=>z[0]===r.lvl).map(z=>z[1].split(':')[0]).join(', ').toLowerCase()):''}</span><button class="ghost" data-help="${esc(g)}">Подробнее</button></div>`}).join('')}</div>`:'<div class="empty">Все отчёты на месте.</div>';
     if(kind==='moves'){
       return head+`<div class="hk">${stockKpi()}<div id="hPos"><span>Позиций в перемещениях за месяц</span><b>…</b></div>${pts}</div>
+      <div class="hsec"><h3>Контроль выполнения</h3><p class="sub">Перемещение засчитывается в баллы, когда следующие остатки подтвердят, что товар пришёл в магазин.</p><div id="hCtl" class="lst"><div><span>Загружаю…</span></div></div></div>
       <div class="hsec"><h3>Перемещения между магазинами</h3>${movesList(names,G)}</div>`;
     }
     if(kind==='orders'){
       return head+`<div class="hk"><div class="${tg.length?'':'okc'}"><span>Заказов сегодня по графику</span><b>${tg.length}</b></div><div class="${tg.length&&tg.every(g=>ordState(g,todayIso))?'okc':''}"><span>Сформировано сегодня</span><b>${tg.filter(g=>ordState(g,todayIso)).length} <small>из ${tg.length}</small></b></div><div class="${mine.length?'okc':''}"><span>Отправлено сегодня</span><b>${mine.length}</b></div><div class="${up.facts.length?'warnc':''}"><span>Накладных ждут распределения</span><b>${up.facts.length}</b></div>${pts}</div>
       <div class="hsec"><h3>Заказы по графику на сегодня</h3>${tg.length||movedToday(allSup()).length?todayBlock(tg,WDN[wdOf(t)-1],ru(todayIso)):'<div class="empty">Сегодня заказов по графику нет. Все поставщики — в разделе «Заказы».</div>'}</div>
+      <div class="hsec"><h3>Контроль выполнения</h3><p class="sub">Заказ — пришёл ли по накладной. Отгрузка со склада засчитывается в баллы, когда следующие остатки подтвердят, что товар дошёл до магазинов.</p><div id="hCtl" class="lst"><div><span>Загружаю…</span></div></div></div>
       <div class="hsec"><h3>Склад</h3>${up.facts.length?`<div class="lst">${up.facts.map(f=>`<div><b>Накладная</b><span>${esc(f.name)}</span></div>`).join('')}</div><div class="row" style="margin-top:10px"><button class="pri" id="showFacts">Распределить приход</button></div>`:'<p class="sub">Новых накладных нет. Отгрузка остатков со склада по магазинам — в разделе «Склад».</p>'}</div>`;
     }
     // руководитель
     return head+`<div class="hk"><div><span>Заказов сегодня по графику</span><b>${tg.length}</b></div><div class="${tg.length&&tg.every(g=>ordState(g,todayIso))?'okc':''}"><span>Сформировано сегодня</span><b>${tg.filter(g=>ordState(g,todayIso)).length} <small>из ${tg.length}</small></b></div><div class="${sentToday.length?'okc':''}"><span>Отправлено сегодня</span><b>${sentToday.length}</b></div><div class="${cnt('bad')?'bad':''}"><span>Не хватает отчётов</span><b>${cnt('bad')} <small>поставщ.</small></b></div><div class="${cnt('warn')?'warnc':''}"><span>Заказ будет неточным</span><b>${cnt('warn')} <small>поставщ.</small></b></div></div>
       <div class="hsec"><h3>Заказы по графику на сегодня</h3>${tg.length||movedToday(allSup()).length?todayBlock(tg,WDN[wdOf(t)-1],ru(todayIso)):'<div class="empty">Сегодня заказов по графику нет.</div>'}</div>
+      <div class="hsec"><h3>Контроль выполнения за 2 недели</h3><div id="hCtl" class="lst"><div><span>Загружаю…</span></div></div></div>
       <div class="hsec"><h3>Команда сегодня</h3><div id="hTeam" class="lst"><div><span>Загружаю…</span></div></div></div>
       <div class="hsec"><h3>Календарь заказов на неделю</h3>${calGrid(1)}</div>
       <div class="hsec"><h3>Отчёты по поставщикам</h3>${repList(names.filter(g=>R[g].lvl!=='ok').sort((a,b)=>(R[a].lvl==='bad'?0:1)-(R[b].lvl==='bad'?0:1)||a.localeCompare(b,'ru')))}</div>`;
@@ -1380,6 +1415,9 @@ const views={
     res.order.forEach(x=>{const F=[];if(x.o){const lo=LO[res.IG[x.k]],lq=lo&&lo.items&&lo.items[x.k]?lo.items[x.k].q:null,af=x.netD>0?(x.net+x.rc+x.o)/x.netD:Infinity;
       if(lo&&lq==null)F.push('в прошлом заказе этого товара не было');else if(lq&&x.o>=lq*2.5)F.push(`в ${Math.round(x.o/lq*10)/10} раза больше прошлого заказа (${fmt(lq)} шт)`);else if(lq&&x.o<=lq*0.4)F.push(`намного меньше прошлого заказа (${fmt(lq)} шт)`);
       if(af>60&&isFinite(af))F.push(`после заказа запаса станет на ${Math.round(af)} дн.`);
+      if(lo){const od=iso(new Date(lo.created_at)),d=res.rate[x.k]||{},S=(DB.snaps||[]).filter(z=>z.date>od&&z.data[x.k]);let zn=0,zd='';
+        for(const z of S){const sh=res.shopsOf(res.IG[x.k]).filter(st=>(d[st]||0)>=0.3&&!((z.data[x.k]||{})[st]>0));if(sh.length>zn){zn=sh.length;zd=z.date}}
+        if(zn>=2)F.push(`прошлого заказа не хватило: товар заканчивался в ${zn} магазинах (остатки на ${ru(zd)}) — проверьте, хватит ли этого`)}
       if(x.nd||x.netD===0)F.push('нет истории продаж — заказ по минимуму, проверьте');
       if(!(DB.mult[x.k]&&DB.mult[x.k].o)&&!(PK(x.k)&&PK(x.k).mult))F.push(`кратность не задана — взята по умолчанию (${res.p.mult})`)}x._f=F});
     const OW=res.order.filter(x=>x.o&&x._f.length).length,OK=res.order.filter(x=>x.o&&!x._f.length).length,none={enough:[],covered:[]};
@@ -1562,11 +1600,13 @@ function show(){
   });
   on('rcDone',async()=>{
     if(GEN.rcDoneAt||!res.rcd.length)return;const g=(GEN.groups||[]).join(', '),st=new Set();let q=0;res.rcd.forEach(x=>{for(const s in x.give){st.add(s);q+=x.give[s]}});
-    if(await logAction('rc',{grp:g,positions:res.rcd.length,qty:q,units:st.size})){GEN.rcDoneAt=Date.now();say('✓ Отгрузка со склада записана в выполненную работу','ok');show()}
+    const SD=(DB.stock&&DB.stock.dates)||{},lines=[];res.rcd.forEach(x=>{for(const s in x.give)lines.push([x.k,x.it,'',s,x.give[s],(res.stB[x.k]||{})[s]||0,+(((res.rate[x.k]||{})[s]||0).toFixed(3)),SD[x.k]||''])});
+    if(await logAction('rc',{grp:g,positions:res.rcd.length,qty:q,units:st.size,meta:{lines,sd:lines.reduce((m,l)=>l[7]>m?l[7]:m,'')}})){GEN.rcDoneAt=Date.now();say('✓ Отгрузка со склада записана в выполненную работу','ok');show()}
   });
   on('trDone',async()=>{
     if(GEN.trDoneAt||!res.trs.length)return;const g=(GEN.groups||[]).join(', '),rt=new Set(res.trs.map(t=>t.from+'→'+t.to));
-    if(await logAction('transfer',{grp:g,positions:new Set(res.trs.map(t=>t.it)).size,qty:res.trs.reduce((a,t)=>a+t.q,0),units:rt.size})){GEN.trDoneAt=Date.now();say('✓ Перемещение между магазинами записано в выполненную работу','ok');show()}
+    const SD=(DB.stock&&DB.stock.dates)||{},lines=res.trs.map(t=>[t.k,t.it,t.from,t.to,t.q,(res.stB[t.k]||{})[t.to]||0,+(((res.rate[t.k]||{})[t.to]||0).toFixed(3)),SD[t.k]||'']);
+    if(await logAction('transfer',{grp:g,positions:new Set(res.trs.map(t=>t.it)).size,qty:res.trs.reduce((a,t)=>a+t.q,0),units:rt.size,meta:{lines,sd:lines.reduce((m,l)=>l[7]>m?l[7]:m,'')}})){GEN.trDoneAt=Date.now();say('✓ Перемещение между магазинами записано в выполненную работу','ok');show()}
   });
   on('sent',async()=>{if(!res.order.some(x=>x.o)){say('Заказ пустой — сохранять нечего','err');return}const items={};res.order.forEach(x=>{if(x.o)items[x.k]=x.o});DB.lastOrder={date:iso(new Date()),items};dbPut();await saveOrders()});
   on('bkp',async()=>{
@@ -1608,7 +1648,7 @@ function show(){
   });
   document.querySelectorAll('[data-chk]').forEach(b=>b.onclick=()=>{CHKF=CHKF===b.dataset.chk?'':b.dataset.chk;show()});
   numberTables($('view'));
-  if($('hTeam')||$('hPts')||$('hPos'))homeLoad();
+  if($('hTeam')||$('hPts')||$('hPos')||$('hCtl'))homeLoad();
   if($('bossBody')){bossLoad();$('bossM').onchange=e=>{BOSS.month=e.target.value;bossLoad()}}
   {const q=$('supQ');if(q){q.oninput=()=>{SQ=q.value;supSearch()};$('supF').onchange=e=>{SF=e.target.value;supSearch()};supSearch()}}
   document.querySelectorAll('details[data-dir]').forEach(d=>{const g=d.dataset.dir;const fill=()=>{const b=d.querySelector('.dirb');if(!b.dataset.ok){b.innerHTML=dirBody(g);b.dataset.ok=1;dirBind(b,g)}};d.addEventListener('toggle',()=>{if(d.open)fill()});if(DIRO===g){d.open=true;fill();DIRO=null}});
