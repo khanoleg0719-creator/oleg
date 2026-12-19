@@ -109,9 +109,9 @@ button.pri{background:var(--em);border-color:var(--em);color:#111}
 details.trp{border:2px solid var(--em);border-radius:14px;padding:12px 16px;margin:0 0 18px;background:var(--bg)}details.trp>summary{cursor:pointer;font-weight:700;font-size:16px}details.trp .dgrid{margin-top:12px}details.trp input[type=number]{width:170px;min-height:40px;border:1.5px solid var(--line);border-radius:8px;padding:0 8px;background:var(--bg);color:var(--ink)}details.trp label.rad{display:inline-flex;gap:6px;align-items:center}details.trp label.rad input{width:18px;height:18px;accent-color:var(--em)}
 .dnr{display:grid;gap:8px;margin:14px 0 0;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg)}.dnh{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.dnh .ghost.sm{min-height:30px;padding:0 10px;font-size:13px}
 .dng{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px 14px}.dng label{display:flex;gap:8px;align-items:center;font-size:15px}.dng input{width:19px;height:19px;accent-color:var(--em)}
-.chk{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}.chk .ck{min-height:36px;border-radius:999px;padding:0 14px;font-size:14px;font-weight:600;border:1.5px solid transparent;display:inline-flex;align-items:center}
-.chk .ok{background:light-dark(#e3f5ec,#0d2d20);color:var(--emd)}.chk .wa{background:light-dark(#ffedd5,#3a2410);color:var(--warn)}.chk .no{background:var(--card);color:var(--mute);border-color:var(--line)}.chk .mo{background:var(--card);color:var(--ink);border:1px solid var(--line);font-weight:700}.chk .ok0{background:transparent;color:var(--mute);font-weight:400}
-.chk button.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--em)}
+.ckbar{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}.ckbar .ck{min-height:36px;border-radius:999px;padding:0 14px;font-size:14px;font-weight:600;border:1.5px solid transparent;display:inline-flex;align-items:center}
+.ckbar .ok{background:light-dark(#e3f5ec,#0d2d20);color:var(--emd)}.ckbar .wa{background:light-dark(#ffedd5,#3a2410);color:var(--warn)}.ckbar .no{background:var(--card);color:var(--mute);border-color:var(--line)}.ckbar .mo{background:var(--card);color:var(--ink);border:1px solid var(--line);font-weight:700}.ckbar .ok0{background:transparent;color:var(--mute);font-weight:400}
+.ckbar button.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--em)}
 .why{display:grid;gap:6px;margin:0 0 14px;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg)}.why summary{cursor:pointer;font-size:15px}.why p{margin:6px 0 4px 18px;font-size:13px;color:var(--mute)}
 tr.wrow td{background:light-dark(#fff7ed,#2a1d0c)}.fl{font-size:12.5px;color:var(--warn);margin-top:3px;font-weight:600;white-space:normal}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -1094,7 +1094,7 @@ const WHY={tr:{enough:'Хватает во всех магазинах',small:'�
 function chkStrip(kind,ok,warn,none,money){
   const nn=Object.values(none).reduce((a,L)=>a+L.length,0);
   const b=(f,cls,txt)=>`<button class="ck ${cls}${CHKF===f?' on':''}" data-chk="${f}">${txt}</button>`;
-  return `<div class="chk">${b('','ok',`✓ ${ok} в норме`)}${warn?b('warn','wa',`⚠ ${warn} проверить`):'<span class="ck ok0">⚠ проверять нечего</span>'}${nn?b('none','no',`○ ${nn} не нужно — почему`):''}${money?`<span class="ck mo">${money}</span>`:''}</div>
+  return `<div class="ckbar">${b('','ok',`✓ ${ok} в норме`)}${warn?b('warn','wa',`⚠ ${warn} проверить`):'<span class="ck ok0">⚠ проверять нечего</span>'}${nn?b('none','no',`○ ${nn} не нужно — почему`):''}${money?`<span class="ck mo">${money}</span>`:''}</div>
   ${CHKF==='none'?`<div class="why">${Object.entries(none).filter(([,L])=>L.length).map(([c,L])=>`<details><summary><b>${L.length}</b> · ${esc(WHY[kind][c]||c)}</summary><p>${L.slice(0,300).map(esc).join(' · ')}${L.length>300?' …':''}</p></details>`).join('')}</div>`:''}`;
 }
 const flagHtml=F=>F.length?`<div class="fl">${F.map(x=>'⚠ '+esc(x)).join('<br>')}</div>`:'';
