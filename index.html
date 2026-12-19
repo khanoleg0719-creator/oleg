@@ -2239,7 +2239,15 @@ function archivePlan(){
   for(const f of act){const t=f.kind.startsWith('sales')?'s':f.kind.startsWith('stock')?'t':null;if(!t)continue;const g=grpOf(f.name);
     const d=t==='s'?((datesFromName(f.name)||{}).to||String(f.created_at).slice(0,10)):(dateFromName(f.name)||String(f.created_at).slice(0,10));
     (G[g+'|'+t]=G[g+'|'+t]||[]).push({f,d})}
-  const out=[];for(const gk in G){const keep=gk.endsWith('|s')?KEEP_SALES:KEEP_STOCK;const ds=[...new Set(G[gk].map(x=>x.d))].sort().reverse().slice(0,keep);out.push(...G[gk].filter(x=>!ds.includes(x.d)).map(x=>x.f))}
+  const out=[];for(const gk in G){const keep=gk.endsWith('|s')?KEEP_SALES:KEEP_STOCK;const ds=[...new Set(G[gk].map(x=>x.d))].sort().reverse().slice(0,keep);
+    if(gk.endsWith('|s')){out.push(...G[gk].filter(x=>!ds.includes(x.d)).map(x=>x.f));continue}
+    // остатки: старый отчёт остаётся в работе, только если это другой отчёт с другими товарами того же поставщика
+    const cov=new Set();const its=f=>{const c=MEMC[f.id];return c&&c.p&&c.p.data?Object.keys(c.p.data).map(key):null};
+    for(const x of G[gk].slice().sort((a,b)=>a.d<b.d?1:-1)){const I=its(x.f);
+      // старая версия того же отчёта (товары почти те же) — в архив; другой отчёт с другими товарами — оставляем
+      const ov=I?I.filter(k=>cov.has(k)).length/Math.max(1,I.length):1;
+      if(ds.includes(x.d)||!I||ov<0.5){(I||[]).forEach(k=>cov.add(k));continue}
+      out.push(x.f)}}
   return out;
 }
 async function archiveOld(){
