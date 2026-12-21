@@ -77,13 +77,19 @@ async function daily(force: boolean) {
   const { data: s } = await db.from("zakup_settings").select("suppliers,tg_daily").eq("id", 1).maybeSingle();
   if (!force && s?.tg_daily === today) return { skipped: "уже отправлено сегодня" };
   const wd = now.getUTCDay() === 0 ? 7 : now.getUTCDay();
-  const sup = (s?.suppliers || {}) as Record<string, { days?: number[]; extra?: string[]; skip?: string[]; moved?: { from?: string; to?: string } }>;
+  const sup = (s?.suppliers || {}) as Record<string, { days?: number[]; extra?: string[]; skip?: string[]; moved?: { from?: string; to?: string }; tdays?: number[]; textra?: string[]; tskip?: string[]; tmoved?: { from?: string; to?: string } }>;
+  // перемещения между магазинами — свой график (tdays, textra, tskip, tmoved)
+  const tlist = Object.keys(sup).filter((g) => { const x = sup[g]; if ((x.textra || []).includes(today)) return true; if ((x.tskip || []).includes(today)) return false; const mv = x.tmoved; if (mv?.to === today) return true; if (mv?.from === today) return false; return (x.tdays || []).includes(wd); }).sort();
   // график по дням недели + разовые изменения из календаря: добавлен (extra), убран (skip), перенесён (moved)
   const list = Object.keys(sup).filter((g) => { const x = sup[g]; if ((x.extra || []).includes(today)) return true; if ((x.skip || []).includes(today)) return false; const mv = x.moved; if (mv?.to === today) return true; if (mv?.from === today) return false; return (x.days || []).includes(wd); }).sort();
   await db.from("zakup_settings").update({ tg_daily: today }).eq("id", 1);
-  if (!list.length) return { sent: 0, groups: [] };
-  const text = `Доброе утро! Сегодня, ${WD[now.getUTCDay()]} ${today.slice(8, 10)}.${today.slice(5, 7)}, заказ поставщикам:\n• ${list.join("\n• ")}\n\nПрограмма: ${APP}`;
-  return { sent: await sendAll(text), groups: list };
+  if (!list.length && !tlist.length) return { sent: 0, groups: [], transfers: [] };
+  const day = `${WD[now.getUTCDay()]} ${today.slice(8, 10)}.${today.slice(5, 7)}`;
+  const parts = [`Доброе утро! Сегодня, ${day}:`];
+  if (list.length) parts.push(`Заказ поставщикам:\n• ${list.join("\n• ")}`);
+  if (tlist.length) parts.push(`Перемещения между магазинами:\n• ${tlist.join("\n• ")}`);
+  parts.push(`Программа: ${APP}`);
+  return { sent: await sendAll(parts.join("\n\n")), groups: list, transfers: tlist };
 }
 
 Deno.serve(async (req) => {

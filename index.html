@@ -318,6 +318,7 @@ tr.route td{background:var(--card);font-weight:600;text-align:left}
   <button class="ghost" id="closeRep" hidden>← Назад</button>
   <button role="tab" data-t="home">Главная</button>
   <button role="tab" data-t="moves">Перемещения</button>
+  <button role="tab" data-t="tcal">Календарь перемещений</button>
   <button role="tab" data-t="trset">Настройки перемещений</button>
   <button role="tab" data-t="skl">Склад</button>
   <button role="tab" data-t="order">Заказ поставщику</button>
@@ -432,8 +433,14 @@ function formedOn(g,dI){const s=supOf(g);return !!(s&&(s.fd||[]).includes(dI))}
 function ordState(g,dI){return sentOn(g,dI)?'sent':formedOn(g,dI)?'formed':null}
 function ordBadge(g,dI){const st=ordState(g,dI);if(!st)return '';const s=supOf(g)||{},fl=s.fl&&s.fl.d===dI?s.fl:null;
   return st==='sent'?'<span class="ob sent">✓ заказ отправлен</span>':`<span class="ob formed">● заказ сформирован${fl?` в ${fl.t}${fl.by?' · '+esc(who(fl.by)):''}`:''} — не отправлен</span>`}
-function schedOn(g,dI){const s=supOf(g);if(!s)return false;if((s.extra||[]).includes(dI))return 'extra';if((s.skip||[]).includes(dI))return false;const mv=s.moved;if(mv&&mv.to===dI)return 'mv';if(mv&&mv.from===dI)return false;return !!(s.days&&s.days.includes(wdOf(pd(dI))))}
-function nextSched(g,from){for(let i=1;i<=21;i++){const d=new Date(from);d.setDate(d.getDate()+i);if(schedOn(g,iso(d)))return d}return null}
+const SFLD=m=>m==='t'?{days:'tdays',extra:'textra',skip:'tskip',moved:'tmoved',fd:'tfd'}:{days:'days',extra:'extra',skip:'skip',moved:'moved',fd:'fd'};
+function schedOn(g,dI,m){const s=supOf(g),F=SFLD(m);if(!s)return false;if((s[F.extra]||[]).includes(dI))return 'extra';if((s[F.skip]||[]).includes(dI))return false;const mv=s[F.moved];if(mv&&mv.to===dI)return 'mv';if(mv&&mv.from===dI)return false;return !!(s[F.days]&&s[F.days].includes(wdOf(pd(dI))))}
+function nextSched(g,from,m){for(let i=1;i<=21;i++){const d=new Date(from);d.setDate(d.getDate()+i);if(schedOn(g,iso(d),m))return d}return null}
+// перемещения: отмечено (кнопка «выполнено») / открыто (сформировано)
+let TRACTS=[],TRACTS_AT=0;
+async function loadTrActs(){if(!DRV.on||Date.now()-TRACTS_AT<60000)return;TRACTS_AT=Date.now();try{const {data}=await DRV.sb.from('zakup_actions').select('id,kind,grp,positions,created_by,created_at,meta').eq('kind','transfer').gte('created_at',new Date(Date.now()-45*DAY).toISOString());const n=JSON.stringify((data||[]).map(x=>x.id));if(n!==JSON.stringify(TRACTS.map(x=>x.id))){TRACTS=data||[];if($('view')&&($('view').querySelector('.cal')||$('hTrT')))show()}}catch(e){}}
+function trState(g,dI){const a=TRACTS.find(x=>iso(new Date(x.created_at))===dI&&String(x.grp||'').split(/,\s*/).includes(g));if(a){const v=verifyAct(a);return v&&v.st!=='wait'&&v.pct>=95?'conf':'done'}const s=supOf(g);return s&&(s.tfd||[]).includes(dI)?'formed':null}
+const todayTr=names=>{const t=iso(new Date());return names.filter(g=>schedOn(g,t,'t'))};
 const todayGroups=names=>{const t=iso(new Date());return names.filter(g=>schedOn(g,t))};
 const movedToday=names=>{const t=iso(new Date());return names.filter(g=>{const s=supOf(g);return s&&s.moved&&s.moved.from===t})};
 async function moveOrder(g,back){
@@ -457,7 +464,7 @@ const money=n=>fmt(n)+' сум';
 let res=null,tab='home';
 /* ---------- меню: разделы по задачам ---------- */
 const ICO={home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',orders:'<path d="M3 4h2l2.4 11h11.2L21 8H7"/><circle cx="10" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',sklad:'<path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8"/><path d="M7 17h10"/>',moves:'<path d="M4 8h13l-3-3M20 16H7l3 3"/>',sups:'<path d="M4 21V8l8-4 8 4v13"/><path d="M9 21v-6h6v6"/>',anal:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',boss:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>'};
-const SECT={home:{t:'Главная',tabs:['home']},orders:{t:'Заказы',tabs:['learn','cal']},sklad:{t:'Склад',tabs:['skl']},moves:{t:'Перемещения',tabs:['moves','trset']},sups:{t:'Поставщики',tabs:['dir','help','mul','match']},anal:{t:'Аналитика',tabs:['sum','sup','dead']},boss:{t:'Кабинет',tabs:['boss']}};
+const SECT={home:{t:'Главная',tabs:['home']},orders:{t:'Заказы',tabs:['learn','cal']},sklad:{t:'Склад',tabs:['skl']},moves:{t:'Перемещения',tabs:['moves','tcal','trset']},sups:{t:'Поставщики',tabs:['dir','help','mul','match']},anal:{t:'Аналитика',tabs:['sum','sup','dead']},boss:{t:'Кабинет',tabs:['boss']}};
 // кто какие разделы видит; остальные редакторы — всё, кроме кабинета
 const ROLE_NAV={'yana@tm.uz':['home','moves','sups','anal'],'anna@tm.uz':['home','orders','sklad','sups','anal']};
 let SEC='home';try{SEC=localStorage.getItem('zk-sec')||'home'}catch(e){}
@@ -475,7 +482,7 @@ function goTab(t){const x=secOf(t);if(x&&GEN&&!SECT[x])return;if(x){GEN=null;SEC
 window.goTab=goTab;window.goSec=goSec;
 function renderNav(){
   const n=$('nav');if(!n)return;const L=navFor(),cur=GEN?(GEN.sec||SEC):SEC;
-  const badge=x=>{try{if(x==='orders'){const tI=iso(new Date()),k=todayGroups(allSup()).filter(g=>!ordState(g,tI)).length;return k?`<span class="nb">${k}</span>`:''}if(x==='sklad'){const k=up.facts.length;return k?`<span class="nb">${k}</span>`:''}}catch(e){}return ''};
+  const badge=x=>{try{if(x==='orders'){const tI=iso(new Date()),k=todayGroups(allSup()).filter(g=>!ordState(g,tI)).length;return k?`<span class="nb">${k}</span>`:''}if(x==='moves'){const tI=iso(new Date()),k=todayTr(allSup()).filter(g=>{const st=trState(g,tI);return st!=='done'&&st!=='conf'}).length;return k?`<span class="nb">${k}</span>`:''}if(x==='sklad'){const k=up.facts.length;return k?`<span class="nb">${k}</span>`:''}}catch(e){}return ''};
   n.innerHTML=L.map(x=>`<button data-nav="${x}" ${x===cur?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICO[x]}</svg>${SECT[x].t}${badge(x)}</button>`).join('');
   n.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>goSec(b.dataset.nav));
 }
@@ -959,16 +966,19 @@ function movesList(names,G,all){
   if(!L.length)return '<div class="empty">Пока нет данных. Загрузите отчёты остатков и продаж.</div>';
   return `<div class="grp">${L.map(g=>{const d=stockDateOf(g),o=d?Math.round((today0()-pd(d))/DAY):null,c=C[g];return `<div class="card" data-sup="${esc(g)}" data-its="${all?itsAttr(G[g]):''}" data-lvl="ok" data-today="0"><b>${esc(g)}</b><span class="${d&&o<=2?'':'err'}">${d?'остатки на '+ru(d)+(o>2?` — ${o} дн. назад, загрузите свежие`:''):'остатков нет'}</span>${(()=>{const T=TRof(g,res.p),SS=(DB.trset&&DB.trset.sup&&DB.trset.sup[g])||{};return T.off?'<span class="err">исключён из перемещений — см. «Настройки перемещений»</span>':`<span>${c?`примерно ${c.r.size} маршрутов · ${fmt(c.q)} шт`:'перемещать нечего при текущих настройках'}${Object.keys(SS).length?' · свои настройки':''}</span>`})()}<span class="cb"><button class="gb" data-trg="${esc(g)}">Сформировать перемещение</button></span></div>`}).join('')}</div>${L.length>1?'<div class="gen"><button class="ghost" data-trg="*">Перемещения по всем поставщикам</button></div>':''}`;
 }
-function calGrid(weeks){
-  const ed=canCal(),S=allSup().filter(g=>{const s=supOf(g);return s&&((s.days&&s.days.length)||s.moved||(s.extra&&s.extra.length))});
-  if(!S.length&&!ed)return '<div class="empty">Графика заказов пока нет.</div>';
+function calGrid(weeks,m){
+  m=m||'o';const T=m==='t',F=SFLD(m),ed=canCal(m),S=allSup().filter(g=>{const s=supOf(g);return s&&((s[F.days]&&s[F.days].length)||s[F.moved]||(s[F.extra]&&s[F.extra].length))});
+  const W=T?'перемещени':'заказ';
+  if(!S.length&&!ed)return `<div class="empty">Графика ${T?'перемещений':'заказов'} пока нет.</div>`;
   const t0=today0(),tI=iso(t0),mon=new Date(t0);mon.setDate(mon.getDate()-(wdOf(t0)-1));
-  const sent=(g,dI)=>ORDERS.some(o=>iso(new Date(o.created_at))===dI&&String(o.grp||'').split(/,\s*/).includes(g));
   let h=(S.length?'':'<p class="sub">Графика пока нет — нажмите «+» в нужном дне, чтобы добавить поставщика.</p>')+'<div class="calh">'+WDN.map(x=>`<span>${x}</span>`).join('')+'</div><div class="cal">';
   for(let i=0;i<7*weeks;i++){const d=new Date(mon);d.setDate(mon.getDate()+i);const dI=iso(d),past=dI<tI;
-    const L=S.map(g=>[g,schedOn(g,dI)]).filter(x=>x[1]);
-    h+=`<div class="${dI===tI?'td':past?'past':''}" data-cd="${dI}"><span class="d">${d.getDate()} ${d.toLocaleDateString('ru-RU',{month:'short'}).replace('.','')}${dI===tI?' · сегодня':''}</span>${L.map(([g,k])=>{const st=ordState(g,dI),ok=st==='sent',fm=st==='formed',one=k==='extra'||k==='mv';return `<${ed&&!past?'button':'span'} class="c ${ok?'done':fm?'formed':past?'miss':''} ${one?'mv':''}" ${ed&&!past?`data-cg="${esc(g)}" data-cd="${dI}" data-ck="${k===true?'reg':k}"`:''} title="${esc(g)}${ok?' — заказ отправлен':fm?' — заказ сформирован, не отправлен':past?' — заказа не было':''}${one?' (разово)':''}">${ok?'✓ ':fm?'● ':''}${esc(g)}</${ed&&!past?'button':'span'}>`}).join('')}${ed&&!past?`<button class="cadd" data-cadd="${dI}" title="Добавить поставщика на этот день">+</button>`:''}</div>`}
-  return h+`</div><div class="lgd"><span><i style="background:light-dark(#fff1bf,#3a3110)"></i>● сформирован, не отправлен</span><span><i style="background:light-dark(#e3f5ec,#0d2d20)"></i>✓ заказ отправлен</span><span><i style="background:light-dark(#fde7ea,#3a1016)"></i>день прошёл, заказа нет</span><span><i style="border:1px dashed var(--mute)"></i>разово: добавлен или перенесён</span>${ed?'<span>Нажмите на поставщика, чтобы перенести или убрать; «+» — добавить</span>':''}</div>`;
+    const L=S.map(g=>[g,schedOn(g,dI,m)]).filter(x=>x[1]);
+    h+=`<div class="${dI===tI?'td':past?'past':''}" data-cd="${dI}"><span class="d">${d.getDate()} ${d.toLocaleDateString('ru-RU',{month:'short'}).replace('.','')}${dI===tI?' · сегодня':''}</span>${L.map(([g,k])=>{
+      const st=T?trState(g,dI):ordState(g,dI),ok=T?(st==='done'||st==='conf'):st==='sent',fm=st==='formed',one=k==='extra'||k==='mv',tag=ed&&!past?'button':'span';
+      const tt=T?(st==='conf'?' — выполнено и подтверждено остатками':st==='done'?' — отмечено выполненным':fm?' — сформировано, не отмечено':past?' — перемещения не было':''):(ok?' — заказ отправлен':fm?' — заказ сформирован, не отправлен':past?' — заказа не было':'');
+      return `<${tag} class="c ${ok?'done':fm?'formed':past?'miss':''} ${one?'mv':''}" ${ed&&!past?`data-cg="${esc(g)}" data-cd="${dI}" data-ck="${k===true?'reg':k}" data-cm="${m}"`:''} title="${esc(g)}${tt}${one?' (разово)':''}">${st==='conf'?'✓✓ ':ok?'✓ ':fm?'● ':''}${esc(g)}</${tag}>`}).join('')}${ed&&!past?`<button class="cadd" data-cadd="${dI}" data-cm="${m}" title="Добавить поставщика на этот день">+</button>`:''}</div>`}
+  return h+`</div><div class="lgd">${T?`<span><i style="background:light-dark(#fff1bf,#3a3110)"></i>● сформировано, не отмечено</span><span><i style="background:light-dark(#e3f5ec,#0d2d20)"></i>✓ отмечено выполненным · ✓✓ подтверждено остатками</span><span><i style="background:light-dark(#fde7ea,#3a1016)"></i>день прошёл, перемещения нет</span>`:`<span><i style="background:light-dark(#fff1bf,#3a3110)"></i>● сформирован, не отправлен</span><span><i style="background:light-dark(#e3f5ec,#0d2d20)"></i>✓ заказ отправлен</span><span><i style="background:light-dark(#fde7ea,#3a1016)"></i>день прошёл, заказа нет</span>`}<span><i style="border:1px dashed var(--mute)"></i>разово: добавлен или перенесён</span>${ed?'<span>Нажмите на поставщика, чтобы перенести или убрать; «+» — добавить</span>':''}</div>`;
 }
 async function homeLoad(){
   if(!DRV.on){['hPts','hPos'].forEach(id=>{const e=$(id);if(e)e.hidden=true});{const c=$('hCtl');if(c)c.closest('.hsec').hidden=true}const tm=$('hTeam');if(tm)tm.closest('.hsec').hidden=true;return}
@@ -1019,9 +1029,9 @@ function modal(html,onClose){
   setTimeout(()=>{const f=w.querySelector('input,select,button');if(f)f.focus()},30);return w;
 }
 function closeModal(){const w=$('mdl');if(!w)return;document.removeEventListener('keydown',w._k);w.remove();if(w._c)w._c()}
-const canCal=()=>!DRV.on||DRV.role==='admin'||(DRV.role!=='viewer'&&navFor().includes('orders'));
+const canCal=m=>!DRV.on||DRV.role==='admin'||(DRV.role!=='viewer'&&navFor().includes(m==='t'?'moves':'orders'));
 async function supSave(msg){cleanSched();dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}if(msg)say(msg,'ok');run()}
-function cleanSched(){const lim=addDays(iso(new Date()),-30);for(const g in (DB.sup||{})){const s=DB.sup[g];['extra','skip','fd'].forEach(f=>{if(s[f]){s[f]=[...new Set(s[f])].filter(d=>d>=lim).sort();if(!s[f].length)delete s[f]}})}}
+function cleanSched(){const lim=addDays(iso(new Date()),-30);for(const g in (DB.sup||{})){const s=DB.sup[g];['extra','skip','fd','textra','tskip','tfd'].forEach(f=>{if(s[f]){s[f]=[...new Set(s[f])].filter(d=>d>=lim).sort();if(!s[f].length)delete s[f]}})}}
 const dLong=dI=>{const d=pd(dI);return WDN[wdOf(d)-1]+', '+d.toLocaleDateString('ru-RU',{day:'numeric',month:'long'})};
 // перед заказом — спросить настройки заказа по каждому поставщику
 function orderAsk(groups){CHKF='';
@@ -1044,22 +1054,22 @@ function orderAsk(groups){CHKF='';
   };
 }
 // календарь: правка дня
-function calDay(g,dI,k){
-  const s=supOf(g)||{},wd=wdOf(pd(dI)),reg=(s.days||[]).includes(wd);
-  const w=modal(`<h2>${esc(g)}</h2><p class="sub">${dLong(dI)}${k==='extra'?' · добавлен разово':k==='mv'?' · перенесён на этот день':reg?' · по графику, каждую неделю':''}</p>
+function calDay(g,dI,k,m){
+  m=m||'o';const F=SFLD(m),W=m==='t'?'перемещение':'заказ',s=supOf(g)||{},wd=wdOf(pd(dI)),reg=(s[F.days]||[]).includes(wd);
+  const w=modal(`<h2>${esc(g)} · ${W}</h2><p class="sub">${dLong(dI)}${k==='extra'?' · добавлен разово':k==='mv'?' · перенесён на этот день':reg?' · по графику, каждую неделю':''}</p>
     <h3>Перенести на другой день</h3><div class="row"><input type="date" id="cmTo" min="${iso(new Date())}" value="${addDays(dI,1)}" style="min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);color:var(--ink)"><button class="pri" id="cmMove">Перенести</button></div>
     <h3>Убрать</h3><div class="row"><button class="ghost" id="cmSkip">Только ${esc(dLong(dI))}</button>${reg?`<button class="ghost danger" id="cmDays" style="margin-left:0">Из графика — каждую неделю по ${WDN[wd-1]}</button>`:''}</div>
     <div class="row"><button class="ghost" id="cmNo">Закрыть</button></div>`);
-  const off=()=>{const x=DB.sup[g]=DB.sup[g]||{};if(k==='extra')x.extra=(x.extra||[]).filter(d=>d!==dI);else if(k==='mv'){delete x.moved}else x.skip=[...(x.skip||[]),dI];return x};
+  const off=()=>{const x=DB.sup[g]=DB.sup[g]||{};if(k==='extra')x[F.extra]=(x[F.extra]||[]).filter(d=>d!==dI);else if(k==='mv'){delete x[F.moved]}else x[F.skip]=[...(x[F.skip]||[]),dI];return x};
   w.querySelector('#cmNo').onclick=()=>closeModal();
-  w.querySelector('#cmMove').onclick=async()=>{const to=w.querySelector('#cmTo').value;if(!to||to===dI){say('Выберите другой день','err');return}if(to<iso(new Date())){say('Нельзя перенести на прошедший день','err');return}const x=off();x.skip=(x.skip||[]).filter(d=>d!==to);if(!schedOn(g,to))x.extra=[...(x.extra||[]),to];closeModal();await supSave(`✓ ${g}: заказ ${ru(dI)} перенесён на ${ru(to)}`)};
-  w.querySelector('#cmSkip').onclick=async()=>{off();closeModal();await supSave(`✓ ${g}: заказ ${ru(dI)} убран`)};
-  const dd=w.querySelector('#cmDays');if(dd)dd.onclick=async()=>{const x=DB.sup[g];x.days=(x.days||[]).filter(d=>d!==wd);closeModal();await supSave(`✓ ${g}: ${WDN[wd-1]} убран из графика`)};
+  w.querySelector('#cmMove').onclick=async()=>{const to=w.querySelector('#cmTo').value;if(!to||to===dI){say('Выберите другой день','err');return}if(to<iso(new Date())){say('Нельзя перенести на прошедший день','err');return}const x=off();x[F.skip]=(x[F.skip]||[]).filter(d=>d!==to);if(!schedOn(g,to,m))x[F.extra]=[...(x[F.extra]||[]),to];closeModal();await supSave(`✓ ${g}: ${W} ${ru(dI)} перенесено на ${ru(to)}`)};
+  w.querySelector('#cmSkip').onclick=async()=>{off();closeModal();await supSave(`✓ ${g}: ${W} ${ru(dI)} убрано`)};
+  const dd=w.querySelector('#cmDays');if(dd)dd.onclick=async()=>{const x=DB.sup[g];x[F.days]=(x[F.days]||[]).filter(d=>d!==wd);closeModal();await supSave(`✓ ${g}: ${WDN[wd-1]} убран из графика`)};
 }
-function calAdd(dI){
-  const wd=wdOf(pd(dI)),L=allSup().filter(g=>!schedOn(g,dI));
+function calAdd(dI,m){
+  m=m||'o';const F=SFLD(m),W=m==='t'?'перемещение':'заказ',wd=wdOf(pd(dI)),L=allSup().filter(g=>!schedOn(g,dI,m));
   if(!L.length){say('Все поставщики уже стоят на этот день','err');return}
-  const w=modal(`<h2>Добавить заказ</h2><p class="sub">${dLong(dI)}</p>
+  const w=modal(`<h2>Добавить ${W}</h2><p class="sub">${dLong(dI)}</p>
     <label class="fl">Поставщик<input list="cmSups" id="cmSup" placeholder="Начните вводить название"><datalist id="cmSups">${L.map(g=>`<option value="${esc(g)}">`).join('')}</datalist></label>
     <div class="row" style="margin-top:12px"><label class="rad"><input type="radio" name="cmHow" value="w" checked> Каждую неделю по ${WDN[wd-1]} (в график)</label><label class="rad"><input type="radio" name="cmHow" value="o"> Только ${esc(dLong(dI))}</label></div>
     <div class="row"><button class="pri" id="cmAdd">Добавить</button><button class="ghost" id="cmNo">Отмена</button></div>`);
@@ -1067,8 +1077,8 @@ function calAdd(dI){
   w.querySelector('#cmAdd').onclick=async()=>{
     const g=grpClean(w.querySelector('#cmSup').value);if(!L.includes(g)){say('Выберите поставщика из списка','err');return}
     const x=DB.sup[g]=DB.sup[g]||{},how=w.querySelector('[name=cmHow]:checked').value;
-    if(how==='w'){x.days=[...new Set([...(x.days||[]),wd])].sort();x.skip=(x.skip||[]).filter(d=>d!==dI)}else{x.skip=(x.skip||[]).filter(d=>d!==dI);if(!schedOn(g,dI))x.extra=[...(x.extra||[]),dI]}
-    closeModal();await supSave(how==='w'?`✓ ${g}: заказ каждую неделю по ${WDN[wd-1]}`:`✓ ${g}: разовый заказ ${ru(dI)}`);
+    if(how==='w'){x[F.days]=[...new Set([...(x[F.days]||[]),wd])].sort();x[F.skip]=(x[F.skip]||[]).filter(d=>d!==dI)}else{x[F.skip]=(x[F.skip]||[]).filter(d=>d!==dI);if(!schedOn(g,dI,m))x[F.extra]=[...(x[F.extra]||[]),dI]}
+    closeModal();await supSave(how==='w'?`✓ ${g}: ${W} каждую неделю по ${WDN[wd-1]}`:`✓ ${g}: разовое ${W} ${ru(dI)}`);
   };
 }
 function donorBox(nod,attr,dis){
@@ -1132,6 +1142,12 @@ function ctlRows(Ad,kind){
       ${v&&v.bad&&v.bad.length?`<details class="vbad"><summary>Не подтвердилось: ${v.bad.length} строк</summary><p>${v.bad.slice(0,40).map(x=>`${esc(x.it)} — ${x.from?esc(short(x.from))+' → ':''}${esc(short(x.to))}: везли ${fmt(x.q)}, по остаткам видно ≈${fmt(x.got)}`).join('<br>')}${v.bad.length>40?'<br>…':''}</p></details>`:''}</div>`})});
   R.sort((a,b)=>a.t<b.t?1:-1);
   return R.length?R.slice(0,15).map(x=>x.h).join(''):'<div><span>За 2 недели ещё ничего не отмечено.</span></div>';
+}
+function trToday(){
+  const tI=iso(new Date()),L=todayTr(allSup());
+  if(!L.length)return `<div class="empty">Сегодня перемещений по графику нет.${canCal('t')?' График — во вкладке «Календарь перемещений».':''}</div>`;
+  return `<div class="lst">${L.map(g=>{const st=trState(g,tI),d=stockDateOf(g),o=d?Math.round((today0()-pd(d))/DAY):null;
+    return `<div><i class="dot ${st==='conf'||st==='done'?'ok':st==='formed'?'warn':''}"></i><b>${esc(g)}</b><span class="${st==='conf'||st==='done'?'okc':st==='formed'?'warnc':''}">${st==='conf'?'✓✓ выполнено и подтверждено':st==='done'?'✓ отмечено выполненным':st==='formed'?'● сформировано — оформите в 1С и отметьте «выполнено»':'не начато'}</span><span class="${d&&o<=1?'':'err'}" style="flex:none">${d?'остатки на '+ru(d)+(o>1?' — загрузите свежие':''):'остатков нет'}</span><button class="${st?'ghost':'pri'}" data-trg="${esc(g)}">${st?'Открыть снова':'Сформировать перемещение'}</button></div>`}).join('')}</div>`;
 }
 let DIRO=null;
 async function delSup(g){
@@ -1322,6 +1338,7 @@ const views={
     const repList=(L)=>L.length?`<div class="lst">${L.map(g=>{const r=R[g];return `<div><i class="dot ${r.lvl}"></i><b>${esc(g)}</b><span class="${r.lvl==='bad'?'err':r.lvl==='warn'?'warnc':'okc'}">${esc(RDY[r.lvl])}${r.lvl!=='ok'?' — '+esc(r.L.filter(z=>z[0]===r.lvl).map(z=>z[1].split(':')[0]).join(', ').toLowerCase()):''}</span><button class="ghost" data-help="${esc(g)}">Подробнее</button></div>`}).join('')}</div>`:'<div class="empty">Все отчёты на месте.</div>';
     if(kind==='moves'){
       return head+`<div class="hk">${stockKpi()}<div id="hPos"><span>Позиций в перемещениях за месяц</span><b>…</b></div>${pts}</div>
+      <div class="hsec" id="hTrT"><h3>Перемещения по графику на сегодня</h3>${trToday()}</div>
       <div class="hsec"><h3>Контроль выполнения</h3><p class="sub">Перемещение засчитывается в баллы, когда следующие остатки подтвердят, что товар пришёл в магазин.</p><div id="hCtl" class="lst"><div><span>Загружаю…</span></div></div></div>
       <div class="hsec"><h3>Перемещения между магазинами</h3>${movesList(names,G)}</div>`;
     }
@@ -1334,13 +1351,17 @@ const views={
     // руководитель
     return head+`<div class="hk"><div><span>Заказов сегодня по графику</span><b>${tg.length}</b></div><div class="${tg.length&&tg.every(g=>ordState(g,todayIso))?'okc':''}"><span>Сформировано сегодня</span><b>${tg.filter(g=>ordState(g,todayIso)).length} <small>из ${tg.length}</small></b></div><div class="${sentToday.length?'okc':''}"><span>Отправлено сегодня</span><b>${sentToday.length}</b></div><div class="${cnt('bad')?'bad':''}"><span>Не хватает отчётов</span><b>${cnt('bad')} <small>поставщ.</small></b></div><div class="${cnt('warn')?'warnc':''}"><span>Заказ будет неточным</span><b>${cnt('warn')} <small>поставщ.</small></b></div></div>
       <div class="hsec"><h3>Заказы по графику на сегодня</h3>${tg.length||movedToday(allSup()).length?todayBlock(tg,WDN[wdOf(t)-1],ru(todayIso)):'<div class="empty">Сегодня заказов по графику нет.</div>'}</div>
+      <div class="hsec" id="hTrT"><h3>Перемещения по графику на сегодня</h3>${trToday()}</div>
       <div class="hsec"><h3>Контроль выполнения за 2 недели</h3><div id="hCtl" class="lst"><div><span>Загружаю…</span></div></div></div>
       <div class="hsec"><h3>Команда сегодня</h3><div id="hTeam" class="lst"><div><span>Загружаю…</span></div></div></div>
       <div class="hsec"><h3>Календарь заказов на неделю</h3>${calGrid(1)}</div>
       <div class="hsec"><h3>Отчёты по поставщикам</h3>${repList(names.filter(g=>R[g].lvl!=='ok').sort((a,b)=>(R[a].lvl==='bad'?0:1)-(R[b].lvl==='bad'?0:1)||a.localeCompare(b,'ru')))}</div>`;
   },
+  tcal(){
+    return `<h2>Календарь перемещений</h2><p class="sub">По каким дням делать перемещения между магазинами и по каким поставщикам. ${canCal('t')?'«+» в дне — добавить поставщика (каждую неделю или разово), нажмите на поставщика — перенести или убрать.':'Изменять календарь перемещений может Яна и руководитель.'} Отметка ✓ ставится кнопкой «Перемещение между магазинами выполнено», ✓✓ — когда следующие остатки подтвердили перемещение.</p>${calGrid(3,'t')}`;
+  },
   cal(){
-    return `<h2>Календарь заказов</h2><p class="sub">Кому и в какой день заказывать. ${canCal()?'Меняйте прямо здесь: «+» в дне — добавить поставщика (каждую неделю или разово), нажмите на поставщика — перенести на другой день или убрать.':'Изменять календарь может Анна и руководитель.'}</p>${calGrid(3)}`;
+    return `<h2>Календарь заказов</h2><p class="sub">Кому и в какой день заказывать. ${canCal('o')?'Меняйте прямо здесь: «+» в дне — добавить поставщика (каждую неделю или разово), нажмите на поставщика — перенести на другой день или убрать.':'Изменять календарь может Анна и руководитель.'}</p>${calGrid(3,'o')}`;
   },
   moves(){
     const {G,names}=supStats();
@@ -1591,8 +1612,9 @@ function show(){
     say(`✓ Сохранено сопоставлений: ${n}`,'ok');run();
   });
   document.querySelectorAll('[data-gen]').forEach(b=>b.onclick=()=>{const v=b.dataset.gen;const g=v==='*'?[...document.querySelectorAll('.card [data-gen]')].map(x=>x.dataset.gen).filter(x=>x!=='*'):b.dataset.multi?v.split('|'):[v];orderAsk(g)});
-  document.querySelectorAll('[data-cg]').forEach(b=>b.onclick=()=>calDay(b.dataset.cg,b.dataset.cd,b.dataset.ck));
-  document.querySelectorAll('[data-cadd]').forEach(b=>b.onclick=()=>calAdd(b.dataset.cadd));
+  document.querySelectorAll('[data-cg]').forEach(b=>b.onclick=()=>calDay(b.dataset.cg,b.dataset.cd,b.dataset.ck,b.dataset.cm));
+  document.querySelectorAll('[data-cadd]').forEach(b=>b.onclick=()=>calAdd(b.dataset.cadd,b.dataset.cm));
+  if($('view').querySelector('.cal')||$('hTrT'))loadTrActs();
   document.querySelectorAll('[data-sch]').forEach(b=>b.onclick=e=>{e.preventDefault();const f=document.querySelector(`[data-schf="${CSS.escape(b.dataset.sch)}"]`);if(f)f.hidden=!f.hidden});
   document.querySelectorAll('[data-schsave]').forEach(b=>b.onclick=async e=>{
     e.preventDefault();const g=b.dataset.schsave,f=document.querySelector(`[data-schf="${CSS.escape(g)}"]`);
@@ -1608,7 +1630,7 @@ function show(){
   on('trDone',async()=>{
     if(GEN.trDoneAt||!res.trs.length)return;const g=(GEN.groups||[]).join(', '),rt=new Set(res.trs.map(t=>t.from+'→'+t.to));
     const SD=(DB.stock&&DB.stock.dates)||{},lines=res.trs.map(t=>[t.k,t.it,t.from,t.to,t.q,(res.stB[t.k]||{})[t.to]||0,+(((res.rate[t.k]||{})[t.to]||0).toFixed(3)),SD[t.k]||'']);
-    if(await logAction('transfer',{grp:g,positions:new Set(res.trs.map(t=>t.it)).size,qty:res.trs.reduce((a,t)=>a+t.q,0),units:rt.size,meta:{lines,sd:lines.reduce((m,l)=>l[7]>m?l[7]:m,'')}})){GEN.trDoneAt=Date.now();say('✓ Перемещение между магазинами записано в выполненную работу','ok');show()}
+    if(await logAction('transfer',{grp:g,positions:new Set(res.trs.map(t=>t.it)).size,qty:res.trs.reduce((a,t)=>a+t.q,0),units:rt.size,meta:{lines,sd:lines.reduce((m,l)=>l[7]>m?l[7]:m,'')}})){GEN.trDoneAt=Date.now();TRACTS_AT=0;say('✓ Перемещение между магазинами записано в выполненную работу','ok');show()}
   });
   on('sent',async()=>{if(!res.order.some(x=>x.o)){say('Заказ пустой — сохранять нечего','err');return}const items={};res.order.forEach(x=>{if(x.o)items[x.k]=x.o});DB.lastOrder={date:iso(new Date()),items};dbPut();await saveOrders()});
   on('bkp',async()=>{
@@ -1660,7 +1682,7 @@ function show(){
   document.querySelectorAll('[data-help]').forEach(a=>a.onclick=()=>{SQ=a.dataset.help;SF='all';tab='help';run();scrollTo({top:0})});
   const supCards=()=>[...document.querySelectorAll('#view .card[data-sup]')].filter(x=>!x.hidden).map(x=>x.dataset.sup);
   document.querySelectorAll('[data-rcg]').forEach(b=>b.onclick=()=>{CHKF='';const v=b.dataset.rcg;const g=v==='*'?supCards():[v];GEN={groups:g,trOnly:true,part:'rc',sec:'sklad',at:Date.now()};tab='rc';run();say('');scrollTo({top:0})});
-  document.querySelectorAll('[data-trg]').forEach(b=>b.onclick=()=>{CHKF='';const v=b.dataset.trg;const g=v==='*'?supCards():[v];GEN={groups:g,trOnly:true,part:'tr',sec:'moves',at:Date.now()};tab='tr';run();say('');scrollTo({top:0})});
+  document.querySelectorAll('[data-trg]').forEach(b=>b.onclick=()=>{CHKF='';const v=b.dataset.trg;const g=v==='*'?supCards():[v];GEN={groups:g,trOnly:true,part:'tr',sec:'moves',at:Date.now()};tab='tr';if(!(DRV.on&&DRV.role==='viewer')&&!demo()){const tI=iso(new Date());let ch=false;g.forEach(x=>{if(!schedOn(x,tI,'t'))return;const o=DB.sup[x]=DB.sup[x]||{};if(!(o.tfd||[]).includes(tI)){o.tfd=[...(o.tfd||[]),tI];ch=true}});if(ch){cleanSched();dbPut();if(DRV.on){clearTimeout(setT);saveSettings()}}}run();say('');scrollTo({top:0})});
   on('tgAll',()=>{$('view').dataset.all=$('view').dataset.all==='1'?'0':'1';show()});
   {const q=$('mQ'),g=$('mG');if(q){const f=()=>{const v=q.value.trim().toLowerCase(),gg=g.value;let n=0,t=0;document.querySelectorAll('[data-mrow]').forEach(r=>{t++;const ok=(!v||r.dataset.n.includes(v))&&(!gg||r.dataset.g===gg);r.hidden=!ok;if(ok)n++});$('mCnt').textContent=v||gg?`Найдено ${n} из ${t}`:`Всего ${t}`};q.oninput=f;g.onchange=f;f()}}
   on('mOnly',()=>{$('view').dataset.only=$('view').dataset.only==='1'?'0':'1';show()});
