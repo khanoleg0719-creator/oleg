@@ -673,13 +673,17 @@ function rates(periods,hl,corr){
   // остатки на начало каждого периода: если в магазине был ноль и за период ни одной продажи —
   // товара просто не было на полке, эти дни не считаем «нет спроса»
   const SN=W.map(({p})=>{try{return snapsIn(p)}catch(e){return []}});
+  // отчёт только по части магазинов (например, 4 из 19): остальные магазины он не измерял — эти дни у них не считаем
+  const ST=W.map(({p})=>new Set((p.stores||[]).filter(x=>!isRC(x))));
+  const PART=W.map((a,j)=>{if(!ST[j].size)return false;let u=0;for(let i=0;i<n;i++)if(M[i][j]||M[j][i])u=Math.max(u,ST[i].size);return ST[j].size<u*0.6});
   for(const k in acc){
-    const a=acc[k];let den=0;const ex={};
+    const a=acc[k];let den=0;const ex={},un={};
     for(let j=0;j<n;j++){if(W[j].p.to<a.first)continue;let cov=a.in.has(j);if(!cov)for(const i of a.in)if(M[i][j]){cov=true;break}if(!cov)continue;
       const wd=W[j].w*W[j].d;den+=wd;
-      if(SN[j].length){for(const s in a.q){if(!emptyIn(SN[j],k,s))continue;const q=salesAt(W[j].p,k,s);if(!q)ex[s]=(ex[s]||0)+wd}}
+      if(PART[j])for(const s in a.q)if(!ST[j].has(s))un[s]=(un[s]||0)+wd;
+      if(SN[j].length){for(const s in a.q){if((PART[j]&&!ST[j].has(s))||!emptyIn(SN[j],k,s))continue;const q=salesAt(W[j].p,k,s);if(!q)ex[s]=(ex[s]||0)+wd}}
     }
-    const o=out[k]={};for(const s in a.q){const d=den-(ex[s]||0);o[s]=d>0?a.q[s]/Math.max(d,den*0.25)*((corr&&corr[s])||1):0}
+    const o=out[k]={};for(const s in a.q){const b=den-(un[s]||0),d=b-(ex[s]||0);o[s]=d>0?a.q[s]/Math.max(d,b*0.25)*((corr&&corr[s])||1):0}
   }
   return out;
 }
@@ -711,12 +715,14 @@ function learn(P0){
   const f=rates(prev,P().hl,DB.corr),d=dEff(P0),S={},SS=snapsIn(P0),sn=SS[0]||null,item={};
   const act={};for(const it in P0.sales)act[key(it)]=P0.sales[it];
   const keys=new Set([...Object.keys(act),...Object.keys(f)].filter(k=>f[k]));
+  // сравниваем только магазины, которые есть и в прошлых отчётах, и в новом
+  const pc=new Set();prev.forEach(q=>(q.stores||[]).forEach(x=>pc.add(x)));const nc=new Set(P0.stores||[]);
   let cut=0;
   for(const k of keys){
     const A=act[k]||{},F=f[k]||{};
     let ia=0,iff=0;
     for(const s of new Set([...Object.keys(A),...Object.keys(F)])){
-      if(isRC(s))continue;
+      if(isRC(s)||(pc.size&&!pc.has(s))||(nc.size&&!nc.has(s)))continue;
       const a=A[s]||0,fc=(F[s]||0)*d;
       if(a===0&&emptyIn(SS,k,s)){cut++;continue}
       ia+=a;iff+=fc;
