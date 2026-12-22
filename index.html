@@ -316,6 +316,7 @@ tr.route td{background:var(--card);font-weight:600;text-align:left}
 .row label.btn input{position:absolute;opacity:0;width:1px;height:1px}
 .empty{padding:28px;background:var(--card);border-radius:14px;color:var(--mute)}
 .ogl .dgrid{align-items:start}#view table.stack th{white-space:normal;vertical-align:bottom;line-height:1.25}
+.spp,.spb{display:flex;flex-wrap:wrap;gap:6px}.spt{display:inline-flex;gap:2px}.spp .on{outline:2px solid var(--fg,#1a1a1a);font-weight:700}.spl{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:12px}.spr{display:flex;gap:12px;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}.spr>span:first-child{flex:1;min-width:220px}.spr.no{background:light-dark(#fdeef0,#3a1016)}.spb button{min-height:34px;padding:0 10px;font-size:13px;background:transparent;border:1.5px solid var(--line);color:inherit}.spb button.on{background:#fcc92b;border-color:#fcc92b;color:#1a1a1a;font-weight:700}
 .alrt{border:1.5px solid #e7a1aa;background:light-dark(#fdeef0,#3a1016);border-radius:12px;padding:12px 14px;margin:0 0 12px;font-size:15px;line-height:1.45}.ogi{display:flex;flex-direction:column;gap:6px;margin-top:8px;font-size:14px}.ogi .chk{align-items:flex-start}
 </style>
 <section class="wrap panel">
@@ -805,7 +806,7 @@ function calc(){
   const NODATA=new Set();
   for(const k in PROD)if(!linked.has(k)){names[k]=String(PROD[k].name).split('\n')[0];IG[k]=(DB.itemSup||{})[k]||PROD[k].grp||'БЕЗ ГРУППЫ';NODATA.add(k)}
   // магазины поставщика: те, что есть в его отчётах продаж; если продажи только по части филиалов — считаем только их
-  const SG={};V.periods.forEach(q=>{const c={};for(const it in q.sales){const g=IG[key(it)];if(g)c[g]=(c[g]||0)+1}const g=Object.keys(c).sort((a,b)=>c[b]-c[a])[0]||grpOf(q.file);const set=SG[g]=SG[g]||new Set();(q.stores||[]).forEach(x=>{if(!isRC(x))set.add(x)})});
+  const SG={};V.periods.forEach(q=>{const c={};for(const it in q.sales){const g=IG[key(it)];if(g)c[g]=(c[g]||0)+1}const g=Object.keys(c).sort((a,b)=>c[b]-c[a])[0]||grpOf(q.file),sp=splitOf(splitMain(g));(sp?[...new Set([g,...sp])]:[g]).forEach(g=>{const set=SG[g]=SG[g]||new Set();(q.stores||[]).forEach(x=>{if(!isRC(x))set.add(x)})})});
   const SHC={};const shopsOf=g=>SHC[g]||(SHC[g]=(()=>{const st=supOf(g)&&supOf(g).stores;if(st&&st.length)return shops.filter(x=>st.includes(x));return SG[g]&&SG[g].size?shops.filter(x=>SG[g].has(x)):shops})());
   const items=Object.keys(names).filter(k=>!GEN||!GEN.groups||GEN.groups.includes(IG[k])).sort((a,b)=>names[a].localeCompare(names[b],'ru'));
   const NORM={};const Tof=g=>NORM[g]||(NORM[g]=normOf(g,p));const TRC={};const TRg=g=>TRC[g]||(TRC[g]=TRof(g,p));
@@ -990,7 +991,7 @@ function dirBody(g){
   return `${none?'':`<h3>Реквизиты</h3><div class="dgrid">${inp('contact','Менеджер','text','Имя')}${inp('phone','Телефон или Telegram','text','+998…')}${inp('minSum','Минимальный заказ, сум','number','')}${inp('note','Заметка','text','например: заказ до 12:00')}</div>
   <h3>Условия</h3><div class="dgrid"><div class="wd">${WDN.map((n,i)=>`<label><input type="checkbox" data-dd="${i+1}" ${(s0.days||[]).includes(i+1)?'checked':''} ${dis}>${n}</label>`).join('')}</div>${inp('lead','Привозят через, дней','number',res.p.lead)}${inp('period','Заказ на, дней продаж','number',s0.days&&s0.days.length?'до след. заказа':res.p.cycle)}${inp('safe','Страховой запас, дней','number',res.p.safe)}</div>
   <h3>Магазины</h3><p class="sub">${st0(s0,auto,shops)}</p><div class="wd shops">${shops.map(x=>`<label><input type="checkbox" data-ds="${esc(x)}" ${(s0.stores||[]).includes(x)?'checked':''} ${dis}>${esc(short(x))}</label>`).join('')}</div>
-  ${ro?'':`<div class="row" style="margin:10px 0"><button data-dsave="${esc(g)}">Сохранить карточку</button>${none?'':`<button class="ghost" data-dren="${esc(g)}" title="Изменить название; если такой поставщик уже есть — объединить">Переименовать или объединить</button><button class="ghost danger" data-ddel="${esc(g)}" title="Убрать поставщика из программы: карточка и график удаляются, его отчёты уходят в архив">Удалить поставщика</button>`}</div>`}`}
+  ${ro?'':`<div class="row" style="margin:10px 0"><button data-dsave="${esc(g)}">Сохранить карточку</button>${none?'':`<button class="ghost" data-dren="${esc(g)}" title="Изменить название; если такой поставщик уже есть — объединить">Переименовать или объединить</button><button class="ghost" data-dsplit="${esc(g)}" title="Один отчёт поставщика — несколько портфелей с отдельными заказами">${splitMain(g)?'Портфели '+esc(splitMain(g)):'Разделить на портфели'}</button><button class="ghost danger" data-ddel="${esc(g)}" title="Убрать поставщика из программы: карточка и график удаляются, его отчёты уходят в архив">Удалить поставщика</button>`}</div>`}`}
   <h3>Товары · ${K.length}</h3>${K.length?`<input type="search" class="dq" placeholder="Поиск товара у ${esc(none?'нераспределённых':g)}" style="min-height:40px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;font:inherit;width:100%;max-width:420px;margin:0 0 8px">
   <div class="scroll"><table class="stack"><thead><tr><th>Товар</th><th>Кратность</th>${ro?'':'<th>Поставщик</th>'}</tr></thead><tbody>${K.map(k=>`<tr data-dn="${esc((res.names[k]||k).toLowerCase())}"><td>${esc(res.names[k]||k)}${(DB.itemSup||{})[k]?' <span class="z">· закреплён</span>':''}</td><td>${multInput(k,'o',(PK(k)&&PK(k).mult)||supMult(res.IG[k],res.p))}</td>${ro?'':`<td><select data-mv="${esc(k)}">${(none?['БЕЗ ГРУППЫ']:[]).concat(S).map(x=>`<option value="${esc(x)}"${x===g?' selected':''}>${esc(x==='БЕЗ ГРУППЫ'?'— выбрать —':x)}</option>`).join('')}</select></td>`}</tr>`).join('')}</tbody></table></div>`:'<p class="sub">Товаров пока нет — появятся после загрузки отчётов или справочника.</p>'}`;
 }
@@ -1008,6 +1009,7 @@ function dirBind(el,g){
     DB.sup=DB.sup||{};DB.sup[g]=o;dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}say('✓ Карточка '+g+' сохранена','ok');DIRO=g;run();
   };
   const dl=el.querySelector('[data-ddel]');if(dl)dl.onclick=()=>delSup(g);
+  const ds=el.querySelector('[data-dsplit]');if(ds)ds.onclick=()=>splitEdit(g);
   const rn=el.querySelector('[data-dren]');if(rn)rn.onclick=()=>renameSup(g);
 }
 
@@ -1074,6 +1076,7 @@ async function renameSup(g,to0){
     ORDERS.forEach(o=>{if(o.grp===g)o.grp=to});
     DB.sup=DB.sup||{};const a=DB.sup[g]||{},b=DB.sup[to];DB.sup[to]=b?{...a,...Object.fromEntries(Object.entries(b).filter(([k,v])=>v!=null&&!(Array.isArray(v)&&!v.length)))}:a;delete DB.sup[g];
     for(const k in (DB.itemSup||{}))if(DB.itemSup[k]===g)DB.itemSup[k]=to;
+    splitDrop(g,merge?null:to);
     dbPut();if(DRV.on){clearTimeout(setT);await saveSettings();await driveSync()}
     DIRO=to;say(merge?`✓ ${g} объединён с ${to}`:`✓ ${g} переименован в ${to}`,'ok');run();
   }catch(e){say('Не удалось переименовать '+g+': '+(DRV.on?driveMsg(e):e.message),'err')}
@@ -1254,6 +1257,7 @@ async function delSup(g){
     prods.forEach(k=>{PROD[k].grp=null});
     if(DB.sup)delete DB.sup[g];
     for(const k in (DB.itemSup||{}))if(DB.itemSup[k]===g)delete DB.itemSup[k];
+    splitDrop(g);
     dbPut();if(DRV.on){clearTimeout(setT);await saveSettings();await driveSync()}
     DIRO=null;say(`✓ Поставщик ${g} удалён${nRep?`, отчётов в архив: ${nRep}`:''}`,'ok');run();
   }catch(e){say('Не удалось удалить '+g+': '+(DRV.on?driveMsg(e):e.message),'err')}
@@ -1919,16 +1923,82 @@ async function takeMany(files){
 let CF=null;
 const grpClean=v=>{const w=String(v||'').normalize('NFC').toUpperCase().trim().replace(/[_.\-()]+/g,' ').split(/\s+/).filter(Boolean);return w.join('·')};
 const grpOk=g=>!!g&&/[A-Za-zА-Яа-яЁё]{3,}/.test(g)&&!STOPW.test(g)&&grpOf(g)===g;
-function allSup(){return [...new Set([...Object.values((res&&res.IG)||{}),...Object.values(PROD).map(p=>p.grp),...Object.keys(DB.sup||{})].filter(g=>g&&g!=='БЕЗ ГРУППЫ'))].sort((a,b)=>a.localeCompare(b,'ru'))}
+/* ---------- портфели: один отчёт поставщика делится на несколько «поставщиков» по товарам ---------- */
+const splitOf=g=>{const s=g&&DB.sup&&DB.sup[g];return s&&s.split&&s.split.length?s.split:null};
+const splitMain=g=>splitOf(g)?g:Object.keys(DB.sup||{}).find(m=>(splitOf(m)||[]).includes(g))||null;
+const CATS=[['ГИГИЕНА',/гиги|быт|уход|хим/i,/зубн|щ[её]тк|ополаскив|шампун|мыло|гель для|салфет|подгуз|прокладк|дезодор|порошок|кондиционер|туалетн|splat|крем для|бальзам/i],
+  ['МОЛОЧКА',/молоч|холод|фреш|сыр/i,/йогурт|десерт|сыр |сыр$|масло слив|творо|кефир|сметан|сливки|молочный ломтик|pingui/i],
+  ['КОНДИТЕРКА',/конд|слад|шок/i,/шок|конфет|печень|вафл|мармел|карамел|пирож|зефир|kinder|nutella|raffaello|ferrero|жеват|драже|паста/i]];
+const catOf=n=>{const c=CATS.find(c=>c[2].test(n));return c?c[0]:null};
+const tokOf=n=>String(n).toLowerCase().split(/[^a-zа-яё]+/).filter(x=>x.length>=4);
+function guessPart(name,parts,known){
+  // сначала — как у похожих товаров, уже распределённых вручную, затем — по словам в названии
+  const c={};for(const t of tokOf(name)){const m=known[t];if(!m)continue;const n=Object.values(m).reduce((a,b)=>a+b,0),b=Object.keys(m).sort((x,y)=>m[y]-m[x])[0];if(m[b]/n>=0.9)c[b]=(c[b]||0)+Math.min(n,5)}
+  const L=Object.keys(c).filter(p=>parts.includes(p)).sort((a,b)=>c[b]-c[a]);if(L[0]&&(!L[1]||c[L[0]]>c[L[1]]*1.5))return L[0];
+  const k=catOf(name);if(!k)return null;const rx=CATS.find(x=>x[0]===k)[1];return parts.find(p=>rx.test(p.split('·').slice(1).join(' ')||p))||null;
+}
+function splitDlg(main,items,asg0,done){
+  // items: {ключ: название}; asg0: {ключ: портфель}; done(parts, asg)
+  const old=splitOf(main)||[],K=Object.keys(items).sort((a,b)=>items[a].localeCompare(items[b],'ru')),asg={...asg0};
+  let parts=old.slice();
+  if(!parts.length){const c={};K.forEach(k=>{const x=catOf(items[k]);if(x)c[x]=(c[x]||0)+1});const L=CATS.map(x=>x[0]).filter(x=>c[x]);parts=(L.length>1?L:['ПОРТФЕЛЬ1','ПОРТФЕЛЬ2']).map(x=>grpClean(main+' '+x))}
+  const nm=p=>p.startsWith(main+'·')?p.slice(main.length+1).replace(/·/g,' '):p;
+  const fill=()=>{const kn={};K.forEach(k=>{const p=asg[k];if(p)tokOf(items[k]).forEach(t=>{(kn[t]=kn[t]||{})[p]=(kn[t][p]||0)+1})});K.forEach(k=>{if(!asg[k]){const p=guessPart(items[k],parts,kn);if(p){asg[k]=p;auto.add(k)}}})};
+  const auto=new Set();K.forEach(k=>{if(asg[k]&&!parts.includes(asg[k]))delete asg[k]});fill();
+  let q='',flt='';
+  const w=modal(`<h3>Портфели ${esc(main)}</h3><p class="sub">Отчёты грузите как раньше, одним файлом. Каждый товар попадёт в свой портфель, а заказ, график и настройки у портфелей будут отдельные. Программа разложила товары по названиям — проверьте.</p>
+    <div id="spP" class="spp"></div><div class="row" style="margin:8px 0"><input type="search" id="spQ" placeholder="Поиск, например splat" style="min-height:40px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;font:inherit;flex:1;min-width:180px"><span id="spB" class="row"></span></div>
+    <div id="spL" class="spl"></div><p class="sub" id="spN"></p><div class="row"><button id="spOk">Сохранить портфели</button><button class="ghost" id="spNo">Отмена</button></div>`);
+  w.querySelector('.mbox').style.maxWidth='860px';
+  const e=x=>w.querySelector('#'+x),vis=()=>K.filter(k=>(!q||items[k].toLowerCase().includes(q))&&(!flt||(flt==='-'?!asg[k]:asg[k]===flt)));
+  const draw=()=>{
+    const cnt=p=>K.filter(k=>asg[k]===p).length,no=K.filter(k=>!asg[k]).length;
+    e('spP').innerHTML=`<button class="ghost${flt===''?' on':''}" data-f="">Все · ${K.length}</button>${parts.map(p=>`<span class="spt"><button class="ghost${flt===p?' on':''}" data-f="${esc(p)}">${esc(nm(p))} · ${cnt(p)}</button>${old.includes(p)||parts.length<=2?'':`<button class="ghost" data-rm="${esc(p)}" title="Убрать этот портфель, товары станут нераспределёнными">×</button>`}${old.includes(p)?'':`<button class="ghost" data-rn="${esc(p)}" title="Изменить название">✎</button>`}</span>`).join('')}${no?`<button class="ghost err${flt==='-'?' on':''}" data-f="-">Не распределено · ${no}</button>`:''}<button class="ghost" data-add>+ портфель</button>`;
+    e('spB').innerHTML=q?`<span class="sub" style="margin:0">Все найденные →</span>${parts.map(p=>`<button class="ghost" data-all="${esc(p)}">${esc(nm(p))}</button>`).join('')}`:'';
+    const V=vis();e('spL').innerHTML=V.map(k=>`<div class="spr${asg[k]?'':' no'}"><span>${esc(items[k])}</span><span class="spb">${parts.map(p=>`<button data-k="${esc(k)}" data-p="${esc(p)}" class="${asg[k]===p?'on':''}">${esc(nm(p))}</button>`).join('')}</span></div>`).join('')||'<p class="sub">Ничего не найдено.</p>';
+    e('spN').textContent=no?`Осталось распределить: ${no}. Без этого сохранить нельзя.`:'Все товары распределены.';e('spN').className='sub'+(no?' err':'');e('spOk').disabled=!!no;
+  };
+  e('spQ').oninput=()=>{q=e('spQ').value.trim().toLowerCase();draw()};
+  const ask=(t,v)=>{const x=prompt(t,v||'');if(x==null)return null;const p=grpClean(main+' '+x);if(!grpClean(x)||!grpOk(p)||parts.includes(p)||(allSup().includes(p)&&!old.includes(p))){say('Такое название не подходит или уже занято','err');return null}return p};
+  w.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;const d=b.dataset;
+    if('f' in d)flt=d.f;
+    else if(d.k){asg[d.k]=d.p}
+    else if(d.all)vis().forEach(k=>asg[k]=d.all);
+    else if(d.rm){parts=parts.filter(p=>p!==d.rm);K.forEach(k=>{if(asg[k]===d.rm)delete asg[k]});if(flt===d.rm)flt='-'}
+    else if(d.rn){const p=ask('Название портфеля',nm(d.rn));if(!p)return;parts=parts.map(x=>x===d.rn?p:x);K.forEach(k=>{if(asg[k]===d.rn)asg[k]=p});if(flt===d.rn)flt=p}
+    else if('add' in d){const p=ask('Название нового портфеля');if(!p)return;parts.push(p);fill()}
+    else if(b.id==='spNo'){closeModal();return}
+    else if(b.id==='spOk'){if(K.some(k=>!asg[k]))return;closeModal();done(parts,asg);return}
+    else return;const y=e('spL').scrollTop;draw();e('spL').scrollTop=y});
+  draw();
+}
+function splitApply(main,parts,asg){
+  // карточки портфелей получают условия общего поставщика; сам он остаётся только «папкой» для отчётов
+  DB.sup=DB.sup||{};DB.itemSup=DB.itemSup||{};const m={...(DB.sup[main]||{})};delete m.split;
+  parts.forEach(p=>{if(!DB.sup[p]){const c=cln(m);['fd','fl','tfd','tfl'].forEach(f=>delete c[f]);DB.sup[p]=c}
+    const ts=DB.trset&&DB.trset.sup;if(ts&&ts[main]&&!ts[p])ts[p]=cln(ts[main])});
+  ['days','extra','skip','moved','fd','fl','tdays','textra','tskip','tmoved','tfd','tfl'].forEach(f=>delete m[f]);
+  DB.sup[main]={...m,split:parts.slice()};for(const k in asg)if(asg[k])DB.itemSup[k]=asg[k];
+}
+function splitDrop(g,to){const m=splitMain(g);if(!m||m===g)return;const L=[...new Set(splitOf(m).map(x=>x===g?to:x).filter(Boolean))];if(L.length)DB.sup[m].split=L;else delete DB.sup[m].split}
+function splitEdit(g){
+  const main=splitMain(g)||g,P=splitOf(main)||[],it={},asg={};
+  for(const k in res.IG)if(res.IG[k]===main||P.includes(res.IG[k])){it[k]=res.names[k]||k;if(P.includes(res.IG[k]))asg[k]=res.IG[k]}
+  if(!Object.keys(it).length){say('Сначала загрузите отчёт этого поставщика — делить пока нечего','err');return}
+  splitDlg(main,it,asg,async(parts,a)=>{splitApply(main,parts,a);DIRO=parts[0];await supSave('✓ '+main+': портфели сохранены — '+parts.join(', '))});
+}
+function allSup(){return [...new Set([...Object.values((res&&res.IG)||{}),...Object.values(PROD).map(p=>p.grp),...Object.keys(DB.sup||{}).filter(g=>!splitOf(g))].filter(g=>g&&g!=='БЕЗ ГРУППЫ'))].sort((a,b)=>a.localeCompare(b,'ru'))}
 function itemsDiff(o){
   // новые товары (программа их ещё не знает) и товары, которые числятся у другого поставщика
-  const K=o.kind==='sales'?Object.keys(o.g.p.sales):o.kind==='stock'?Object.keys(o.g.p.data):[];let nw=[],other={};
-  for(const it of K){const k=key(it),g=(DB.itemSup||{})[k]||(PK(k)&&PK(k).grp)||(res&&res.IG&&res.IG[k]);if(!g||g==='БЕЗ ГРУППЫ')nw.push(k);else if(g!==o.grp)other[g]=(other[g]||0)+1}
+  const K=o.kind==='sales'?Object.keys(o.g.p.sales):o.kind==='stock'?Object.keys(o.g.p.data):[];let nw=[],other={};const SP=splitOf(o.grp),AS=(CF&&CF.asg&&CF.asg[o.grp])||{};
+  for(const it of K){const k=key(it),g=(DB.itemSup||{})[k]||(PK(k)&&PK(k).grp)||(res&&res.IG&&res.IG[k]);if(SP||AS.parts){if((SP||[]).includes(g)||(AS.map||{})[k])continue;if(!g||g==='БЕЗ ГРУППЫ'||g===o.grp){nw.push(k);continue}}
+    if(!g||g==='БЕЗ ГРУППЫ')nw.push(k);else if(g!==o.grp)other[g]=(other[g]||0)+1}
   return{nw,other};
 }
 function guessGrp(keys,fname){
   // поставщик по товарам, которые программа уже знает; иначе — по названию файла
   const c={};let n=0;for(const k of keys){n++;const pk=PK(k);const g=(pk&&pk.grp)||(res&&res.IG&&res.IG[k]);if(g&&g!=='БЕЗ ГРУППЫ')c[g]=(c[g]||0)+1}
+  for(const g of Object.keys(c)){const m=splitMain(g);if(m&&m!==g){c[m]=(c[m]||0)+c[g];delete c[g]}}
   const best=Object.keys(c).sort((a,b)=>c[b]-c[a])[0];
   if(best&&c[best]/Math.max(1,n)>=0.3)return{g:best,how:`по товарам: ${c[best]} из ${n} уже знакомы программе`};
   const f=grpOf(fname);return f!=='БЕЗ ГРУППЫ'?{g:f,how:'по названию файла — проверьте'}:{g:'',how:'не определён — впишите'};
@@ -1950,9 +2020,10 @@ function confirmUpload(items,bad){
 }
 function cfNote(o){
   const r=cfNote0(o);if(r[0]==='err'||!['sales','stock'].includes(o.kind))return r;
-  const {nw,other}=itemsDiff(o),ex=[];
-  if(!allSup().includes(o.grp))ex.push(`Новый поставщик — добавлю в справочник`);
-  if(nw.length)ex.push(`${nw.length} новых товаров — закреплю за ${o.grp}`);
+  const {nw,other}=itemsDiff(o),ex=[],SP=splitOf(o.grp)||(CF.asg&&CF.asg[o.grp]&&CF.asg[o.grp].parts);
+  if(SP){if(nw.length)return['err',`Новых товаров: ${nw.length}. Распределите их по портфелям кнопкой ниже`];ex.push('Товары разойдутся по портфелям: '+SP.join(', '))}
+  else if(!allSup().includes(o.grp))ex.push(`Новый поставщик — добавлю в справочник`);
+  if(nw.length&&!SP)ex.push(`${nw.length} новых товаров — закреплю за ${o.grp}`);
   const ot=Object.entries(other);if(ot.length)ex.push(`${ot.reduce((a,x)=>a+x[1],0)} товаров уже числятся у ${ot.map(x=>x[0]).join(', ')} — останутся там (перенести можно в «Справочнике»)`);
   return [r[0],[r[1],...ex].filter(Boolean).map(x=>x.replace(/\.$/,'')).join('. ')+'.'];
 }
@@ -1993,6 +2064,20 @@ function uniqName(name,g,taken){
   }
 }
 function cfName(o){return o.kind==='sales'?`${o.grp}_продажи_${dmy(o.from)}-${dmy(o.to)}.xlsx`:o.kind==='stock'?`${o.grp}_остатки_${dmy(o.date)}.xlsx`:o.g.name}
+function cfSplitBtn(o){
+  // у нового поставщика — предложить деление; у разделённого — распределить новые товары
+  if(!['sales','stock'].includes(o.kind)||!grpOk(o.grp))return '';const a=CF.asg&&CF.asg[o.grp],sp=splitOf(o.grp);
+  if(sp||a){const n=itemsDiff(o).nw.length;return `<div class="n"><button type="button" class="${n?'':'ghost'}" data-cfsp>${n?`Распределить по портфелям · ${n}`:'Изменить портфели'}</button></div>`}
+  return allSup().includes(o.grp)||splitMain(o.grp)?'':'<div class="n"><button type="button" class="ghost" data-cfsp>У поставщика несколько портфелей — разделить</button></div>';
+}
+function cfSplit(o){
+  const g=o.grp,it={},as={},P=splitOf(g)||[];
+  CF.items.filter(x=>x.on&&x.grp===g&&['sales','stock'].includes(x.kind)).forEach(x=>Object.keys(x.g.p.sales||x.g.p.data).forEach(n=>it[key(n)]=n));
+  const all=Object.keys(it);for(const k of all){const c=(DB.itemSup||{})[k]||(res&&res.IG&&res.IG[k]);if(P.includes(c))as[k]=c;else if(c&&c!=='БЕЗ ГРУППЫ'&&c!==g)delete it[k]}
+  if(P.length&&res)for(const k in res.IG)if(P.includes(res.IG[k])&&!it[k]){it[k]=res.names[k]||k;as[k]=res.IG[k]}
+  Object.assign(as,(CF.asg&&CF.asg[g]&&CF.asg[g].map)||{});
+  splitDlg(g,it,as,(parts,map)=>{if(!CF)return;(CF.asg=CF.asg||{})[g]={parts,map};cfDraw()});
+}
 function cfDraw(){
   const box=$('cfm');if(!CF){box.hidden=true;box.innerHTML='';return}
   const L=CF.items;
@@ -2002,11 +2087,12 @@ function cfDraw(){
     ${o.on&&['sales','stock','catalog'].includes(o.kind)?`<div class="f"><label>Поставщик<input type="text" list="cfGrp" data-cff="grp" value="${esc(o.grp)}" placeholder="например ZARREZ"></label>
       ${o.kind==='sales'?`<label>Продажи с<input type="date" data-cff="from" value="${o.from}"></label><label>по<input type="date" data-cff="to" value="${o.to}"></label>`:''}
       ${o.kind==='stock'?`<label>Остатки на<input type="date" data-cff="date" value="${o.date}"></label>`:''}</div><div class="n">Поставщик: ${esc(o.how)}</div>`:''}
-    ${o.on?`<div class="n ${c}">${esc(n)}</div>`:'<div class="n">Не загружать</div>'}</div>`}).join('')}
+    ${o.on?`<div class="n ${c}">${esc(n)}</div>${cfSplitBtn(o)}`:'<div class="n">Не загружать</div>'}</div>`}).join('')}
   ${CF.bad.length?`<div class="n err">Не прочитаны: ${esc(CF.bad.join('; '))}</div>`:''}
   <div class="bt"><button id="cfOk">Подтвердить и загрузить</button><button class="ghost" id="cfNo">Отмена</button></div>`;
   box.hidden=false;
   box.querySelectorAll('.cfi').forEach(el=>{const o=L[+el.dataset.cf];
+    {const b=el.querySelector('[data-cfsp]');if(b)b.onclick=()=>cfSplit(o)}
     el.querySelector('[data-cfon]').onchange=e=>{o.on=e.target.checked;cfDraw()};
     el.querySelectorAll('[data-cff]').forEach(inp=>inp.onchange=()=>{const f=inp.dataset.cff;o[f]=f==='grp'?grpClean(inp.value):inp.value;if(f==='grp')o.how='вписан вручную';cfDraw()});
   });
@@ -2021,6 +2107,7 @@ async function cfApply(){
   const bad=CF.bad,items=[];
   let isCh=false;
   const taken=new Set();
+  for(const g in (CF.asg||{}))if(L.some(o=>o.grp===g&&['sales','stock'].includes(o.kind))){splitApply(g,CF.asg[g].parts,CF.asg[g].map);isCh=true}
   for(const o of L){const g=o.g;
     if(o.kind==='sales'||o.kind==='stock'){const {nw}=itemsDiff(o);DB.itemSup=DB.itemSup||{};nw.forEach(k=>{DB.itemSup[k]=o.grp;isCh=true});DB.sup=DB.sup||{};if(!DB.sup[o.grp]){DB.sup[o.grp]={};isCh=true}g.orig=g.name;g.name=uniqName(cfName(o),g,taken);taken.add(g.name);g.kk=true}
     if(o.kind==='catalog')g.p.grp=o.grp;
