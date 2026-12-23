@@ -317,6 +317,7 @@ tr.route td{background:var(--card);font-weight:600;text-align:left}
 .empty{padding:28px;background:var(--card);border-radius:14px;color:var(--mute)}
 .ogl .dgrid{align-items:start}#view table.stack th{white-space:normal;vertical-align:bottom;line-height:1.25}
 .spp,.spb{display:flex;flex-wrap:wrap;gap:6px}.spt{display:inline-flex;gap:2px}.spp .on{outline:2px solid var(--fg,#1a1a1a);font-weight:700}.spl{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:12px}.spr{display:flex;gap:12px;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}.spr>span:first-child{flex:1;min-width:220px}.spr.no{background:light-dark(#fdeef0,#3a1016)}.spb button{min-height:34px;padding:0 10px;font-size:13px;background:transparent;border:1.5px solid var(--line);color:inherit}.spb button.on{background:#fcc92b;border-color:#fcc92b;color:#1a1a1a;font-weight:700}
+.tg1 .cb{display:flex;gap:8px;flex-wrap:wrap}
 .alrt{border:1.5px solid #e7a1aa;background:light-dark(#fdeef0,#3a1016);border-radius:12px;padding:12px 14px;margin:0 0 12px;font-size:15px;line-height:1.45}.ogi{display:flex;flex-direction:column;gap:6px;margin-top:8px;font-size:14px}.ogi .chk{align-items:flex-start}
 </style>
 <section class="wrap panel">
@@ -410,7 +411,7 @@ let CANDS=null;const cands=()=>CANDS||(CANDS=Object.keys(PROD).map(k=>({k,n:PROD
 const imgCell=k=>{const p=PK(k);return p&&p.url?`<img class="ph" src="${esc(p.url)}" alt="" loading="lazy">`:''};
 
 /* ---------- память ---------- */
-const EMPTY=()=>({price:{},trset:{},params:{},itemSup:{},learnedUpto:null,v:1,aliases:{},periods:[],stock:null,snaps:[],mult:{},corr:{},log:[],lastOrder:null,sup:{},orders:[],facts:[],changed:0,saved:0});
+const EMPTY=()=>({price:{},trset:{},params:{},drafts:{},itemSup:{},learnedUpto:null,v:1,aliases:{},periods:[],stock:null,snaps:[],mult:{},corr:{},log:[],lastOrder:null,sup:{},orders:[],facts:[],changed:0,saved:0});
 let DB=EMPTY();
 const idb=()=>new Promise((ok,no)=>{try{const r=indexedDB.open('zakup-themart',2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('kv'))d.createObjectStore('kv');if(!d.objectStoreNames.contains('files'))d.createObjectStore('files')};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}catch(e){no(e)}});
 async function dbLoad(){try{const d=await idb();return await new Promise(ok=>{const q=d.transaction('kv').objectStore('kv').get('db');q.onsuccess=()=>ok(q.result||null);q.onerror=()=>ok(null)})}catch(e){try{return JSON.parse(localStorage.getItem('zk-db')||'null')}catch(_){return null}}}
@@ -944,7 +945,7 @@ function todayBlock0(tg,wd,dt,ro,tt){
   return `<div class="today tdy"><b>Сегодня${wd?', '+wd+' '+dt:''}: заказ по графику — ${tg.length} ${tg.length===1?'поставщик':tg.length<5?'поставщика':'поставщиков'}</b>
   ${tg.map(g=>{const d=stockDateOf(g),old=d?Math.round((today0()-pd(d))/DAY):null;
     const st=ordState(g,tt);
-    return `<div class="tg1 ${st||''}"><b>${esc(g)}</b>${ordBadge(g,tt)}<span class="${d&&old<=2?'ok':'err'}">${d?'остатки на '+ru(d)+(old>2?` — ${old} дн. назад, загрузите свежие`:old?` (${old} дн. назад)`:' — сегодня'):'остатков нет — загрузите'}</span><span>${esc(schedText(g))}${(supOf(g).moved&&supOf(g).moved.to===tt)?' · <b>перенесён со вчера</b>':''}</span><span class="cb" style="margin-left:auto">${ro||(supOf(g).moved&&supOf(g).moved.to===tt)?'':`<button class="ghost" data-mvo="${esc(g)}" title="Разово перенести заказ этого поставщика на завтра">Перенести на завтра</button>`}<button data-gen="${esc(g)}" ${st?'class="ghost"':''}>${st?'Сформировать заново':'Сформировать заказ '+esc(g)}</button></span></div>`}).join('')}</div>`;
+    return `<div class="tg1 ${st||''}"><b>${esc(g)}</b>${ordBadge(g,tt)}<span class="${d&&old<=2?'ok':'err'}">${d?'остатки на '+ru(d)+(old>2?` — ${old} дн. назад, загрузите свежие`:old?` (${old} дн. назад)`:' — сегодня'):'остатков нет — загрузите'}</span><span>${esc(schedText(g))}${(supOf(g).moved&&supOf(g).moved.to===tt)?' · <b>перенесён со вчера</b>':''}</span><span class="cb" style="margin-left:auto">${ro||(supOf(g).moved&&supOf(g).moved.to===tt)?'':`<button class="ghost" data-mvo="${esc(g)}" title="Разово перенести заказ этого поставщика на завтра">Перенести на завтра</button>`}${ordState(g,tt)==='formed'&&!ro&&!demo()?`<button class="pri" data-sent1="${esc(g)}" title="Отметить, что заказ отправлен поставщику">Заказ отправлен</button>`:''}<button data-gen="${esc(g)}" ${st?'class="ghost"':''}>${st?'Сформировать заново':'Сформировать заказ '+esc(g)}</button></span></div>`}).join('')}</div>`;
 }
 function supStats(){
   const V=res.V,G={},IG=res.IG;const mk=g=>G[g]=G[g]||{per:new Set(),pi:[],from:'9',to:'0',items:new Set(),sItems:new Set(),stItems:new Set(),stock:null,acc:null,ph:0};
@@ -1650,7 +1651,7 @@ const views={
     return `<h2>${demo()?'Пример':'Заказ по поставщикам'}</h2><p class="sub">Загрузка файлов только учит программу. Заказ считается, когда вы нажмёте кнопку у поставщика. Накладная распределяется сразу после загрузки. Задайте у поставщика график — дни заказа и срок поставки, — и программа будет напоминать, кому сегодня заказывать, и считать запас до следующего заказа по графику.</p>
     ${todayBlock(tg,WDN[wdOf(new Date())-1],ru(iso(new Date())))}
     ${names.length?searchBar():''}
-    ${names.length?`<div class="grp">${names.map(g=>{const x=G[g],rd=readiness(g,x);return `<div class="card" data-sup="${esc(g)}" data-its="${itsAttr(x)}" data-lvl="${rd.lvl}" data-today="${tg.includes(g)?1:0}"><b>${esc(g)}</b><a class="rdy ${rd.lvl}" data-help="${esc(g)}">${rd.lvl==='ok'?'✓ ':''}${RDY[rd.lvl]}${rd.lvl!=='ok'?' — '+esc(rd.L.filter(z=>z[0]===rd.lvl).map(z=>z[1].split(':')[0]).join(', ').toLowerCase()):''}</a><span>${x.items.size} товаров в 1С${x.cat?' · '+x.cat+' в справочнике':''} · ${x.per?`продажи ${ru(x.from)}–${ru(x.to)} (${x.per} ${x.per===1?'период':x.per<5?'периода':'периодов'})`:'продаж нет'}</span><span>${x.stock?'остатки на '+ru(x.stock):'остатков нет'}${x.ph?' · с фото '+x.ph+' из '+x.items.size:''} · ${x.acc!=null?'точность прогноза '+Math.round(x.acc*100)+'%':'точность появится со 2-го периода'}</span><span class="${supOf(g)&&supOf(g).days&&supOf(g).days.length?'ok':'z'}">${esc(schedText(g))}${(()=>{const s=supOf(g);if(!s||!s.days||!s.days.length)return '';const n=s.days.includes(wdOf(new Date()))?new Date():nextDay(s.days,today0());return ' · '+(s.days.includes(wdOf(new Date()))?'заказ сегодня':'следующий заказ '+WDN[wdOf(n)-1]+' '+ru(iso(n)))})()}</span>${ordBadge(g,iso(new Date()))}<span class="cb"><button class="gb" data-gen="${esc(g)}">${ordState(g,iso(new Date()))?'Сформировать заново':'Сформировать заказ'}</button>${ro?'':`<button class="ghost" data-sch="${esc(g)}">График</button>`}</span>${ro?'':schForm(g)}</div>`}).join('')}</div>
+    ${names.length?`<div class="grp">${names.map(g=>{const x=G[g],rd=readiness(g,x);return `<div class="card" data-sup="${esc(g)}" data-its="${itsAttr(x)}" data-lvl="${rd.lvl}" data-today="${tg.includes(g)?1:0}"><b>${esc(g)}</b><a class="rdy ${rd.lvl}" data-help="${esc(g)}">${rd.lvl==='ok'?'✓ ':''}${RDY[rd.lvl]}${rd.lvl!=='ok'?' — '+esc(rd.L.filter(z=>z[0]===rd.lvl).map(z=>z[1].split(':')[0]).join(', ').toLowerCase()):''}</a><span>${x.items.size} товаров в 1С${x.cat?' · '+x.cat+' в справочнике':''} · ${x.per?`продажи ${ru(x.from)}–${ru(x.to)} (${x.per} ${x.per===1?'период':x.per<5?'периода':'периодов'})`:'продаж нет'}</span><span>${x.stock?'остатки на '+ru(x.stock):'остатков нет'}${x.ph?' · с фото '+x.ph+' из '+x.items.size:''} · ${x.acc!=null?'точность прогноза '+Math.round(x.acc*100)+'%':'точность появится со 2-го периода'}</span><span class="${supOf(g)&&supOf(g).days&&supOf(g).days.length?'ok':'z'}">${esc(schedText(g))}${(()=>{const s=supOf(g);if(!s||!s.days||!s.days.length)return '';const n=s.days.includes(wdOf(new Date()))?new Date():nextDay(s.days,today0());return ' · '+(s.days.includes(wdOf(new Date()))?'заказ сегодня':'следующий заказ '+WDN[wdOf(n)-1]+' '+ru(iso(n)))})()}</span>${ordBadge(g,iso(new Date()))}<span class="cb">${ordState(g,iso(new Date()))==='formed'&&!ro&&!demo()?`<button class="pri" data-sent1="${esc(g)}" title="Отметить, что заказ отправлен поставщику">Заказ отправлен</button>`:''}<button class="gb" data-gen="${esc(g)}">${ordState(g,iso(new Date()))?'Сформировать заново':'Сформировать заказ'}</button>${ro?'':`<button class="ghost" data-sch="${esc(g)}">График</button>`}</span>${ro?'':schForm(g)}</div>`}).join('')}</div>
     ${names.length?`<div class="gen">${names.length>1?'<button class="ghost" data-gen="*">Заказ по всем поставщикам</button>':''}</div>`:''}`:'<div class="empty">Пока нет данных. Загрузите отчёты остатков и продаж — программа начнёт учиться.</div>'}
     <details class="memd"><summary>История и обучение</summary>${views.mem()}</details>`;
   },
@@ -1768,6 +1769,7 @@ function show(){
   {const q=$('supQ');if(q){q.oninput=()=>{SQ=q.value;supSearch()};$('supF').onchange=e=>{SF=e.target.value;supSearch()};supSearch()}}
   document.querySelectorAll('details[data-dir]').forEach(d=>{const g=d.dataset.dir;const fill=()=>{const b=d.querySelector('.dirb');if(!b.dataset.ok){b.innerHTML=dirBody(g);b.dataset.ok=1;dirBind(b,g)}};d.addEventListener('toggle',()=>{if(d.open)fill()});if(DIRO===g){d.open=true;fill();DIRO=null}});
   on('dirAdd',async()=>{const g=grpClean($('dirNew').value);if(!grpOk(g)){say('Название — одно слово, минимум 3 буквы','err');return}if(allSup().includes(g)){say('Такой поставщик уже есть','err');return}DB.sup=DB.sup||{};DB.sup[g]={};dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}DIRO=g;say('✓ Поставщик '+g+' добавлен','ok');run()});
+  document.querySelectorAll('button[data-sent1]').forEach(b=>b.onclick=()=>sendFromList(b.dataset.sent1));
   document.querySelectorAll('button[data-mvo]').forEach(b=>b.onclick=()=>moveOrder(b.dataset.mvo));
   document.querySelectorAll('[data-mvback]').forEach(b=>b.onclick=()=>moveOrder(b.dataset.mvback,true));
   document.querySelectorAll('[data-help]').forEach(a=>a.onclick=()=>{SQ=a.dataset.help;SF='all';tab='help';run();scrollTo({top:0})});
@@ -1794,7 +1796,7 @@ function say(t,c){
   const ok=P.filter(x=>x.startsWith('✓')).length,bad=P.filter(x=>x.startsWith('✗')).length;
   $('msg').innerHTML=`<details><summary class="${bad&&!ok?'err':'ok'}">${ok?'✓ Готово: '+ok:''}${bad?(ok?', ':'')+'✗ ошибок: '+bad:''} — подробнее</summary><div>${P.map(x=>`<div class="${x.startsWith('✗')?'err':''}">${esc(x)}</div>`).join('')}</div></details>`;
 }
-function run(){try{res=calc();if(GEN)kpi();show();memText()}catch(e){say(e.message,'err');console.error(e)}}
+function run(){try{res=calc();if(GEN){kpi();draftSave()}show();memText()}catch(e){say(e.message,'err');console.error(e)}}
 
 /* ---------- загрузка файлов ---------- */
 const KIND={stockA:'остатки',stockB:'остатки',salesA:'продажи',salesB:'продажи',fact:'приходная накладная',mult:'справочник кратностей'};
@@ -2258,30 +2260,65 @@ $('xl').onclick=async()=>{
   if(ok&&!demo()&&GEN&&!GEN.factOnly&&!GEN.trOnly&&!GEN.sentAt)say('Excel скачан. Когда отправите заказ поставщику, нажмите «Заказ отправлен» — тогда он попадёт в историю и в работу.','ok')
 };
 
-async function saveOrders(){
-  if(!GEN||GEN.sentAt||GEN.busy)return;
-  // заказ запоминается по поставщикам — потом его сравним с приходом; вместе с ним — с какими настройками он посчитан
+function orderRows(){
+  // состав заказа по поставщикам и настройки, с которыми он посчитан — потом сравним с приходом
   const by={};res.order.forEach(x=>{if(!x.o)return;const g=res.IG[x.k];(by[g]=by[g]||{})[x.k]={q:x.o,n:x.it,s:x.net+x.rc,d:+x.netD.toFixed(3)}});
-  const p=res.p,rows=Object.entries(by).map(([grp,items])=>{const n=normOf(grp,p);return{grp,items,params:{T:n.T,lead:n.lead,cycle:n.cycle,safe:n.safe,rc:p.useRC,tr:p.tr,way:p.way,mult:supMult(grp,p),round:p.round,stock:stockDateOf(grp)}}});if(!rows.length)return;
+  const p=res.p;return Object.entries(by).map(([grp,items])=>{const n=normOf(grp,p);return{grp,items,params:{T:n.T,lead:n.lead,cycle:n.cycle,safe:n.safe,rc:p.useRC,tr:p.tr,way:p.way,mult:supMult(grp,p),round:p.round,stock:stockDateOf(grp)}}});
+}
+function draftSave(){
+  // сформированный заказ запоминается, чтобы отметить его отправленным можно было прямо из списка и с любого компьютера
+  if(!GEN||GEN.factOnly||GEN.trOnly||GEN.sentAt||!GEN.groups||demo()||(DRV.on&&DRV.role==='viewer'))return;
+  const tI=iso(new Date()),rows=orderRows(),D=DB.drafts=DB.drafts||{};let ch=false;
+  for(const g in D)if(!D[g]||D[g].d<addDays(tI,-3)){delete D[g];ch=true}
+  GEN.groups.forEach(g=>{const r=rows.find(x=>x.grp===g)||{items:{},params:{}},o=D[g];if(o&&o.d===tI&&eqJ(o.items,r.items))return;D[g]={d:tI,t:new Date().toTimeString().slice(0,5),by:DRV.user||'',items:r.items,params:r.params};ch=true});
+  if(ch){dbPut();settingsSoon()}
+}
+async function putOrders(rows,repl){
+  // запись отправленных заказов в историю; возвращает null, если не записалось
   const bad=rows.map(r=>[r.grp,stockGaps(r.grp)]).filter(x=>x[1].bad);
-  if(bad.length&&!confirm(`Внимание: в отчёте остатков не хватает товаров — ${bad.map(([g,x])=>`${g}: ${x.m.length} из ${x.n}`).join(', ')}.\nЗаказ по ним завышен. Всё равно отметить отправленным?`))return;
+  if(bad.length&&!confirm(`Внимание: в отчёте остатков не хватает товаров — ${bad.map(([g,x])=>`${g}: ${x.m.length} из ${x.n}`).join(', ')}.\nЗаказ по ним завышен. Всё равно отметить отправленным?`))return null;
   // заказ этому поставщику сегодня уже отправляли (возможно, с другого компьютера): заменить или добавить
-  const repl=GEN.repl||{},old=[],GN=GEN,fresh=new Set();GN.busy=true;
+  const old=[],fresh=new Set();
   if(DRV.on)try{const {data:td}=await DRV.sb.from('zakup_orders').select('id,grp,items,created_at,created_by,params').gte('created_at',today0().toISOString());(td||[]).forEach(o=>{if(!ORDERS.some(x=>x.id===o.id)){ORDERS.push(o);fresh.add(o.grp)}})}catch(e){}
-  GN.busy=false;
-  for(const r of rows){const t=todayOrds(r.grp);if(!t.length)continue;if(repl[r.grp]&&!fresh.has(r.grp))old.push(...t);else if((GEN.repl===undefined||fresh.has(r.grp))&&confirm(`Сегодня ${r.grp} уже отправлен заказ на ${fmt(t.reduce((a,o)=>a+oSum(o),0))} шт. Заменить его новым?\n\nОтмена — оставить оба.`))old.push(...t)}
-  GEN.busy=true;const G0=GEN;
+  for(const r of rows){const t=todayOrds(r.grp);if(!t.length)continue;if(repl&&repl[r.grp]&&!fresh.has(r.grp))old.push(...t);else if((repl===undefined||fresh.has(r.grp))&&confirm(`Сегодня ${r.grp} уже отправлен заказ на ${fmt(t.reduce((a,o)=>a+oSum(o),0))} шт. Заменить его новым?\n\nОтмена — оставить оба.`))old.push(...t)}
+  if(DRV.on){if(DRV.role==='viewer')return null;
+    const {data,error}=await DRV.sb.from('zakup_orders').insert(rows).select('id,grp,items,created_at,created_by,params');if(error){say('Заказ не сохранился в историю: '+driveMsg(error),'err');return null}
+    ORDERS=ORDERS.concat(data||[]);
+    if(old.length){const ids=old.map(o=>o.id),{error:e2}=await DRV.sb.from('zakup_orders').delete().in('id',ids);if(e2)say('Прежний заказ не удалился: '+driveMsg(e2),'err');else ORDERS=ORDERS.filter(o=>!ids.includes(o.id))}}
+  else{const t=new Date().toISOString();DB.orders=(DB.orders||[]).filter(o=>!old.includes(o)).concat(rows.map((r,i)=>({...r,id:'l'+Date.now()+i,created_at:t})));ORDERS=DB.orders}
+  const items={};rows.forEach(r=>{for(const k in r.items)items[k]=r.items[k].q;if(DB.drafts)delete DB.drafts[r.grp]});DB.lastOrder={date:iso(new Date()),items};dbPut();if(DRV.on)settingsSoon();
+  return{old};
+}
+async function saveOrders(){
+  if(!GEN||GEN.sentAt||GEN.busy)return;const rows=orderRows();if(!rows.length)return;
+  GEN.busy=true;const G0=GEN;let r=null;
+  try{r=await putOrders(rows,G0.repl);if(r)G0.sentAt=Date.now()}finally{G0.busy=false}
+  if(!r)return;show();
+  say(`✓ Заказ сохранён в историю: ${rows.map(r=>r.grp).join(', ')}${r.old.length?' (прежний за сегодня заменён)':''} — после прихода сравню с накладной`,'ok');
+}
+let SENDB=false;
+async function sendFromList(g){
+  // отметить отправленным прямо из списка: показываем состав и спрашиваем подтверждение
+  if(SENDB)return;SENDB=true;const tI=iso(new Date());let d=null,exact=true;
   try{
-    if(DRV.on){if(DRV.role==='viewer')return;
-      const {data,error}=await DRV.sb.from('zakup_orders').insert(rows).select('id,grp,items,created_at,created_by,params');if(error){say('Заказ не сохранился в историю: '+driveMsg(error),'err');return}
-      ORDERS=ORDERS.concat(data||[]);
-      if(old.length){const ids=old.map(o=>o.id),{error:e2}=await DRV.sb.from('zakup_orders').delete().in('id',ids);if(e2)say('Прежний заказ не удалился: '+driveMsg(e2),'err');else ORDERS=ORDERS.filter(o=>!ids.includes(o.id))}}
-    else{const t=new Date().toISOString();DB.orders=(DB.orders||[]).filter(o=>!old.includes(o)).concat(rows.map((r,i)=>({...r,id:'l'+Date.now()+i,created_at:t})));ORDERS=DB.orders;dbPut()}
-    const items={};res.order.forEach(x=>{if(x.o)items[x.k]=x.o});DB.lastOrder={date:iso(new Date()),items};dbPut();
-    G0.sentAt=Date.now();
-  }finally{G0.busy=false}
-  show();
-  say(`✓ Заказ сохранён в историю: ${rows.map(r=>r.grp).join(', ')}${old.length?' (прежний за сегодня заменён)':''} — после прихода сравню с накладной`,'ok');
+    if(DRV.on)try{const {data}=await DRV.sb.from('zakup_settings').select('drafts').eq('id',1).maybeSingle();const x=data&&data.drafts&&data.drafts[g],y=(DB.drafts||{})[g];d=x&&(!y||x.d+x.t>=y.d+y.t)?x:y}catch(e){}
+    d=d||(DB.drafts||{})[g];if(!d||d.d!==tI)d=null;
+    if(!d){
+      // заказ сформирован до того, как программа начала запоминать состав: считаем заново
+      exact=false;const G0=GEN,R0=res;try{GEN={groups:[g],sec:'orders'};res=calc();const r=orderRows().find(x=>x.grp===g);const fl=(supOf(g)||{}).fl;d={d:tI,t:fl&&fl.d===tI?fl.t:'',by:fl&&fl.d===tI?fl.by:'',items:r?r.items:{},params:r?r.params:{}}}finally{GEN=G0;res=R0}
+    }
+  }finally{SENDB=false}
+  const L=Object.values(d.items||{}).sort((a,b)=>b.q-a.q),q=L.reduce((a,x)=>a+x.q,0);
+  if(!L.length){say(`${g}: в заказе нет ни одной позиции — отправлять нечего`,'err');return}
+  const w=modal(`<h2>${esc(g)}: заказ отправлен?</h2><p class="sub">${L.length} позиций · <b>${fmt(q)} шт</b>${d.t?` · сформирован в ${esc(d.t)}${d.by?' · '+esc(who(d.by)):''}`:''}</p>
+    ${exact?'':'<div class="alrt">Точный состав этого заказа не сохранился, он посчитан заново. Сверьте с тем, что отправили поставщику. Если отличается, нажмите «Сформировать заново».</div>'}
+    <div class="scroll" style="max-height:44vh;overflow:auto"><table class="stack"><thead><tr><th>№</th><th>Товар</th><th>Заказ, шт</th></tr></thead><tbody>${L.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.n)}</td><td class="go">${fmt(x.q)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="row" style="margin:14px 0 0"><button class="pri" id="slOk">Да, заказ отправлен</button><button class="ghost" id="slNo">Отмена</button></div>`);
+  w.querySelector('#slNo').onclick=()=>closeModal();
+  w.querySelector('#slOk').onclick=async e=>{const b=e.currentTarget;if(b.disabled)return;b.disabled=true;let r=null;
+    try{r=await putOrders([{grp:g,items:d.items,params:d.params}])}catch(x){say('Не записалось: '+(x.message||x),'err')}
+    if(!r){b.disabled=false;return}
+    closeModal();run();say(`✓ ${g}: заказ отмечен отправленным, ${L.length} позиций, ${fmt(q)} шт${r.old.length?' (прежний за сегодня заменён)':''}`,'ok')};
 }
 /* ---------- журнал работы для кабинета руководителя ---------- */
 async function logAction(kind,o){
@@ -2459,9 +2496,9 @@ async function driveSync(){
     FACTS=list.filter(f=>f.kind==='fact'&&MEMC[f.id]).map(f=>({id:f.id,name:f.name,created_at:f.created_at,p:MEMC[f.id].p}));priceRebuild();
     if(!up.facts.length){let nm=[];try{nm=JSON.parse(localStorage.getItem(FOPEN)||'[]')}catch(e){}const back=FACTS.filter(f=>nm.includes(f.name));if(back.length){up.facts=back.map(f=>({name:f.name,p:f.p,at:f.created_at}));if(!GEN){GEN={factOnly:true,sec:'sklad',at:Date.now()};tab='fact'}}}
     {const {data:od,error:e4}=await DRV.sb.from('zakup_orders').select('id,grp,items,created_at,created_by,params').gte('created_at',new Date(Date.now()-200*DAY).toISOString()).order('created_at');if(!e4)ORDERS=od||[]}
-    const {data:set,error:e3}=await DRV.sb.from('zakup_settings').select('mult,last_order,aliases,suppliers,learned,item_sup,transfer,params').eq('id',1).maybeSingle();
+    const {data:set,error:e3}=await DRV.sb.from('zakup_settings').select('mult,last_order,aliases,suppliers,learned,item_sup,transfer,params,drafts').eq('id',1).maybeSingle();
     if(e3)throw e3;
-    rebuild(list.filter(f=>f.kind!=='fact'&&MEMC[f.id]).map(f=>({...MEMC[f.id],name:f.name,id:f.id,at:f.created_at})),{mult:(set&&set.mult)||{},lastOrder:set&&set.last_order,aliases:(set&&set.aliases)||{},sup:(set&&set.suppliers)||{},trset:(set&&set.transfer)||{},learned:set&&set.learned,itemSup:(set&&set.item_sup)||{},params:(set&&set.params)||{}});
+    rebuild(list.filter(f=>f.kind!=='fact'&&MEMC[f.id]).map(f=>({...MEMC[f.id],name:f.name,id:f.id,at:f.created_at})),{mult:(set&&set.mult)||{},lastOrder:set&&set.last_order,aliases:(set&&set.aliases)||{},sup:(set&&set.suppliers)||{},trset:(set&&set.transfer)||{},learned:set&&set.learned,itemSup:(set&&set.item_sup)||{},params:(set&&set.params)||{},drafts:(set&&set.drafts)||{}});
     DRV.learned=set&&set.learned;SBASE=setSnap();paramsShow();
     DRV.busy=false;DRV.synced=Date.now();driveBar();run();
     if(DRV.role!=='viewer'&&!DRV.archiving)archiveOld();
@@ -2469,7 +2506,7 @@ async function driveSync(){
 }
 function rebuild(items,set){
   const keepFact=up.facts;
-  const keepProd=DB.products,keepAl=DB.aliases,keepTr=DB.trset,keepPar=DB.params;DB=EMPTY();DB.mult=set.mult||{};DB.lastOrder=set.lastOrder||null;DB.aliases=set.aliases||keepAl||{};DB.sup=set.sup||{};DB.trset=set.trset||keepTr||{};DB.itemSup=set.itemSup||{};DB.params=set.params||keepPar||{};if(!DRV.on&&keepProd)DB.products=keepProd;
+  const keepProd=DB.products,keepAl=DB.aliases,keepTr=DB.trset,keepPar=DB.params,keepDr=DB.drafts;DB=EMPTY();DB.mult=set.mult||{};DB.lastOrder=set.lastOrder||null;DB.aliases=set.aliases||keepAl||{};DB.sup=set.sup||{};DB.trset=set.trset||keepTr||{};DB.itemSup=set.itemSup||{};DB.params=set.params||keepPar||{};DB.drafts=set.drafts||keepDr||{};if(!DRV.on&&keepProd)DB.products=keepProd;
   if(set.learned){DB.corr={...(set.learned.corr||{})};DB.log=(set.learned.log||[]).slice();DB.learnedUpto=set.learned.upto||null}
   ingest(items,true);
   up.facts=keepFact;
@@ -2512,7 +2549,7 @@ async function archiveOld(){
 let setT=null;
 function settingsSoon(){clearTimeout(setT);setT=setTimeout(()=>{setT=null;saveSettings()},1500)}
 /* общие настройки: в базу уходят только свои изменения, правки других сотрудников не затираются */
-const SETC=[['mult','mult'],['last_order','lastOrder'],['aliases','aliases'],['suppliers','sup'],['item_sup','itemSup'],['transfer','trset'],['params','params']];
+const SETC=[['mult','mult'],['last_order','lastOrder'],['aliases','aliases'],['suppliers','sup'],['item_sup','itemSup'],['transfer','trset'],['params','params'],['drafts','drafts']];
 let SBASE=null,SAVEQ=Promise.resolve();
 const isObj=x=>!!x&&typeof x==='object'&&!Array.isArray(x),cln=x=>x===undefined?undefined:JSON.parse(JSON.stringify(x)),eqJ=(a,b)=>a===b||JSON.stringify(a)===JSON.stringify(b);
 function setSnap(){const o={};SETC.forEach(([c,f])=>o[c]=cln(DB[f]??(c==='last_order'?null:{})));return o}
