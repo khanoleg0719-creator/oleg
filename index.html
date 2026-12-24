@@ -318,6 +318,7 @@ tr.route td{background:var(--card);font-weight:600;text-align:left}
 .ogl .dgrid{align-items:start}#view table.stack th{white-space:normal;vertical-align:bottom;line-height:1.25}
 .spp,.spb{display:flex;flex-wrap:wrap;gap:6px}.spt{display:inline-flex;gap:2px}.spp .on{outline:2px solid var(--fg,#1a1a1a);font-weight:700}.spl{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:12px}.spr{display:flex;gap:12px;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}.spr>span:first-child{flex:1;min-width:220px}.spr.no{background:light-dark(#fdeef0,#3a1016)}.spb button{min-height:34px;padding:0 10px;font-size:13px;background:transparent;border:1.5px solid var(--line);color:inherit}.spb button.on{background:#fcc92b;border-color:#fcc92b;color:#1a1a1a;font-weight:700}
 .tg1 .cb{display:flex;gap:8px;flex-wrap:wrap}#mdl table.stack td:first-child+td:not(:last-child),#mdl table.stack th:nth-child(2):not(:last-child){text-align:left}
+.ogf{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:12px}.ogf .chk{align-items:flex-start;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.35}
 .alrt{border:1.5px solid #e7a1aa;background:light-dark(#fdeef0,#3a1016);border-radius:12px;padding:12px 14px;margin:0 0 12px;font-size:15px;line-height:1.45}.ogi{display:flex;flex-direction:column;gap:6px;margin-top:8px;font-size:14px}.ogi .chk{align-items:flex-start}
 </style>
 <section class="wrap panel">
@@ -768,12 +769,12 @@ function orderFor(g,date,its){
 }
 function wayCalc(p,SK,IG){
   // товар в пути: заказ отправлен, но ещё не пришёл; и приход, которого ещё нет в отчёте остатков
-  const W={q:{},ords:[],recs:[]};if(demo()||!p.way)return W;
+  const W={q:{},ords:[],recs:[]};if(demo())return W;const on=g=>!!p.allWay||oFlag(g,'uWay',p);
   const SD=(DB.stock&&DB.stock.dates)||{},SA=(DB.stock&&DB.stock.at)||{},tI=iso(new Date()),lim=addDays(tI,-45),skip=(GEN&&GEN.repl)||{};
   const inStock=(k,d,at)=>SD[k]&&(SD[k]>d||(SD[k]===d&&String(SA[k]||'')>String(at||'')));
-  const add=(k,q)=>{W.q[k]=(W.q[k]||0)+q};
+  const add=(k,q)=>{if(on(IG[k]||''))W.q[k]=(W.q[k]||0)+q};
   const F=factsUniq().map(f=>{const it={};f.p.items.forEach(x=>{const k=key(x.it);it[k]=(it[k]||0)+x.q});return{f,d:factDate(f),it,used:new Set()}}).filter(x=>x.d>=lim);
-  F.forEach(x=>{const g={};let q=0;for(const k in x.it)if(!inStock(k,x.d,x.f.created_at)){add(k,x.it[k]);q+=x.it[k];g[IG[k]||'']=1}if(q)W.recs.push({q,d:x.d,doc:docNo(x.f.p)||x.f.name,g:Object.keys(g)})});
+  F.forEach(x=>{const g={};let q=0;for(const k in x.it)if(!inStock(k,x.d,x.f.created_at)){add(k,x.it[k]);q+=x.it[k];g[IG[k]||'']=1}if(q&&Object.keys(g).some(on))W.recs.push({q,d:x.d,doc:docNo(x.f.p)||x.f.name,g:Object.keys(g)})});
   ORDERS.filter(o=>o.items&&ordDay(o)>=lim&&!(skip[o.grp]||[]).includes(o.id)).sort((a,b)=>a.created_at<b.created_at?-1:1).forEach(o=>{
     const od=ordDay(o),K=Object.keys(o.items),lead=Math.max(1,normOf(o.grp,p).lead),age=Math.round((pd(tI)-pd(od))/DAY);
     const R=F.filter(x=>x.d>od&&K.filter(k=>x.it[k]&&!x.used.has(k)).length>=Math.max(1,Math.min(K.length,Object.keys(x.it).length)*0.3));
@@ -785,11 +786,14 @@ function wayCalc(p,SK,IG){
     let gq=0,gg=0;K.forEach(k=>{const x=o.items[k];if(got.has(k)||x.s==null||!SD[k]||SD[k]<addDays(od,lead))return;const S=SK[k]||{};let now=0;for(const st in S)now+=Math.max(0,S[st]||0);const dd=Math.round((pd(SD[k])-pd(od))/DAY);gq+=x.q;gg+=clamp(now-Math.max(0,x.s-(x.d||0)*dd),0,x.q)});
     const seen=!gq||gg/gq>=0.25;let q=0,n=0;
     K.forEach(k=>{if(got.has(k))return;if(SD[k]&&SD[k]>=addDays(od,lead)&&seen)return;add(k,o.items[k].q);q+=o.items[k].q;n++});
-    if(q)W.ords.push({id:o.id,g:o.grp,d:od,q,n,late:tI>addDays(od,lead)});
+    if(q&&on(o.grp))W.ords.push({id:o.id,g:o.grp,d:od,q,n,late:tI>addDays(od,lead)});
   });
   return W;
 }
 // кратность, если она не задана у товара: своя у поставщика или общая
+// склад, перемещения, товар в пути: выбор в окне заказа → карточка поставщика → общая настройка
+const OFL={uRC:'useRC',uTR:'tr',uWay:'way'};
+function oFlag(g,f,p){if(GEN&&GEN.trOnly&&f!=='uWay')return true;const o=(GEN&&GEN.ov&&GEN.ov[g])||null,s=supOf(g),v=o&&f in o?o[f]:s&&s[f];return v==null?!!p[OFL[f]]:!!v}
 function supMult(g,p){const o=(GEN&&GEN.ov&&GEN.ov[g])||null,s=supOf(g);const v=o&&'mult' in o?o.mult:s&&s.mult;return v?+v:p.mult}
 function calc(){
   const p=P();if(GEN&&GEN.trOnly){p.tr=true;p.useRC=true}const T=p.lead+p.cycle+p.safe,V=view();
@@ -816,7 +820,8 @@ function calc(){
   for(const k of items){
     const it=names[k],S=SK[k]||{},r=R[k]||{},T=Tof(IG[k]).T,sh=shopsOf(IG[k]),TR=TRg(IG[k]);
     const d={},st={},need={},exc={};let net=0,netD=0,rc=0;
-    if(p.useRC)rcs.forEach(x=>rc+=Math.max(0,S[x]||0));
+    const fRC=oFlag(IG[k],'uRC',p),fTR=oFlag(IG[k],'uTR',p);
+    if(fRC)rcs.forEach(x=>rc+=Math.max(0,S[x]||0));
     for(const s of sh){
       d[s]=r[s]||0;st[s]=Math.max(0,S[s]||0);net+=st[s];netD+=d[s];
       const t=Math.ceil(d[s]*T);need[s]=Math.max(0,t-st[s]);
@@ -840,8 +845,8 @@ function calc(){
     // 2) потом перемещения между магазинами — только то, что склад не закрыл
     // настройки перемещений — свои у Яны, отдельно от заказа: до скольких дней пополнять, что считать излишком, минимум, исключённые поставщики
     const trN0=trs.length;
-    if(p.tr&&TR.off)trWhy[k]='off';
-    if(p.tr&&!TR.off){
+    if(fTR&&TR.off)trWhy[k]='off';
+    if(fTR&&!TR.off){
       const nt={};for(const s of sh){nt[s]=TR.to!=null?Math.max(0,Math.ceil(d[s]*TR.to)-se[s]):need[s];if(TR.keep&&d[s]>0)nt[s]=Math.max(nt[s],TR.keep-se[s])}
       for(const s of sh.slice().sort((a,b)=>nt[b]-nt[a])){
         while(nt[s]>=TR.min){
@@ -858,7 +863,7 @@ function calc(){
     const rem=Object.values(need).reduce((a,b)=>a+b,0);
     const fromRC=rc-rcLeft,way=WAY.q[k]||0;let toOrder=Math.max(0,rem-way),o=0,sk=null;
     // запаса сети хватает надолго, просто он лежит не там: не докупаем, а распределяем
-    if(toOrder>0&&p.net&&p.tr&&!TR.off&&netD>0){let av=rcLeft+way+(p.useRC?fromRC:0);for(const x of sh)av+=TR.nod.includes(x)?Math.min(st[x],d[x]*T):st[x];if(av/netD>=Math.max(p.net,T*1.5)){toOrder=0;sk='surplus'}}
+    if(toOrder>0&&p.net&&fTR&&!TR.off&&netD>0){let av=rcLeft+way+(fRC?fromRC:0);for(const x of sh)av+=TR.nod.includes(x)?Math.min(st[x],d[x]*T):st[x];if(av/netD>=Math.max(p.net,T*1.5)){toOrder=0;sk='surplus'}}
     if(toOrder>0){o=p.round==='up'?Math.ceil(toOrder/mo)*mo:Math.round(toOrder/mo)*mo;if(o===0&&net===0&&!way){if(mo<=netD*90)o=mo;else sk='rare'}}
     if(o)dist.push({it,give:alloc(o,se,d,sh,md)});
     order.push({k,it,nd:NODATA.has(k),netD,net,rc,fromRC,days:netD?(net+rc)/netD:Infinity,need0,rem,way,sk,ns:netD>0&&!!V.stock&&SK[k]===undefined,trq:need0-fromRC-rem,o,mo,md,T});
@@ -1018,7 +1023,7 @@ function homeKind(){const L=navFor();if(!DRV.on||DRV.role==='admin')return 'boss
 function stockKpi(){const A=res&&res.V.stock?Object.values(res.V.stock.dates||{}):[];const D=A.length?A.reduce((x,y)=>y>x?y:x):(res&&res.V.stock&&res.V.stock.date);if(!D)return `<div class="bad"><span>Остатки</span><b>нет</b></div>`;const o=Math.round((today0()-pd(D))/DAY);return `<div class="${o<=1?'okc':o<=2?'warnc':'bad'}"><span>Остатки</span><b>${o===0?'сегодня':o===1?'вчера':o+' дн. назад'}</b></div>`}
 function movesList(names,G,all){
   // считаем так же, как экран перемещения (перемещения включены, склад учтён), а не по настройкам заказа
-  let TRS=res.trs||[];if(!(GEN&&GEN.trOnly)&&!res.p.tr){if(!res._trp){const g0=GEN;try{GEN={trOnly:true,part:'tr'};res._trp=calc().trs}catch(e){res._trp=[]}finally{GEN=g0}}TRS=res._trp}
+  let TRS=res.trs||[];if(!(GEN&&GEN.trOnly)){if(!res._trp){const g0=GEN;try{GEN={trOnly:true,part:'tr'};res._trp=calc().trs}catch(e){res._trp=[]}finally{GEN=g0}}TRS=res._trp}
   const C={};TRS.forEach(t=>{const g=res.IG[key(t.it)]||res.IG[t.it];if(!g)return;const o=C[g]=C[g]||{r:new Set(),q:0};o.r.add(t.from+'→'+t.to);o.q+=t.q});
   const L=names.slice().sort((a,b)=>((C[b]?C[b].q:0)-(C[a]?C[a].q:0))||a.localeCompare(b,'ru'));
   if(!L.length)return '<div class="empty">Пока нет данных. Загрузите отчёты остатков и продаж.</div>';
@@ -1107,14 +1112,21 @@ function covGap(g){
   const miss=[...B].filter(x=>!A.has(x)).sort(byShop);return miss.length>=2&&miss.length>=B.size*0.2?{a:A.size,b:B.size,miss}:null;
 }
 const covTxt=(g,c)=>`Отчёт продаж только по ${c.a} магазинам, а товар лежит в ${c.b}. Заказ считается лишь на эти ${c.a}. Выгрузите продажи по всем магазинам — или отметьте нужные магазины в карточке поставщика, если так и задумано.`;
+const rcStock=g=>{let q=0;for(const k in res.SK)if(res.IG[k]===g)res.rcs.forEach(c=>q+=Math.max(0,res.SK[k][c]||0));return Math.round(q)};
+function ogFlags(g,ro){
+  // Анна сама решает по каждому поставщику, что вычитать из заказа
+  const p=res.p,W=wayCalc({...p,allWay:true},res.SK,res.IG),t=todayOrds(g);let w=0;for(const k in W.q)if(res.IG[k]===g)w+=W.q[k];t.forEach(o=>{if(W.ords.some(x=>x.id===o.id))for(const k in o.items)if(res.IG[k]===g)w-=o.items[k].q});w=Math.max(0,Math.round(w));const rc=rcStock(g),off=TRof(g,p).off;
+  const c=(f,l,h,dis)=>`<label class="chk"><input type="checkbox" data-ogf="${f}" ${oFlag(g,f,p)&&!dis?'checked':''} ${ro||dis?'disabled':''}><span><b>${l}</b><br><span class="z">${h}</span></span></label>`;
+  return `<div class="ogf">${c('uRC','Вычесть остаток склада',rc?`на основном складе ${fmt(rc)} шт этого поставщика`:'на складе товара этого поставщика нет')}${c('uTR','Сначала перемещения',off?'поставщик исключён из перемещений':'не заказывать то, что можно перевезти из магазинов с излишком',off)}${c('uWay','Вычесть товар в пути',w?`заказано и ещё не пришло: ${fmt(w)} шт`:'сейчас в пути ничего нет')}</div>`;
+}
 function ogInfo(g){
-  const L=[],sd=stockDateOf(g),od=sd?Math.round((today0()-pd(sd))/DAY):null,gp=stockGaps(g),W=res.WAY||{ords:[],recs:[]},t=todayOrds(g);
+  const L=[],sd=stockDateOf(g),od=sd?Math.round((today0()-pd(sd))/DAY):null,gp=stockGaps(g),W=wayCalc({...res.p,allWay:true},res.SK,res.IG),t=todayOrds(g);
   L.push(sd?`<span class="${od>2?'err':'z'}">Остатки на ${ru(sd)}${od>2?` — ${od} дн. назад, лучше загрузить свежие`:''}</span>`:'<span class="err">Остатков нет — заказ получится завышенным</span>');
   if(gp.bad)L.push(`<span class="err">В отчёте остатков нет ${gp.m.length} из ${gp.n} продающихся товаров. Программа примет их остаток за ноль и закажет лишнее — проверьте, что отчёт выгружен по всем товарам.</span>`);
   {const c=covGap(g);if(c)L.push(`<span class="err">${covTxt(g,c)}</span>`)}
   const wo=W.ords.filter(o=>o.g===g&&!t.some(x=>x.id===o.id)),wr=W.recs.filter(r=>r.g.includes(g));
-  if(wo.length)L.push(`<span class="z">Уже в пути, будет вычтено: ${wo.map(o=>`заказ от ${ru(o.d)} на ${fmt(o.q)} шт${o.late?' (по сроку должен был прийти)':''}`).join(', ')}</span>`);
-  if(wr.length)L.push(`<span class="z">Пришло после выгрузки остатков, будет вычтено: ${wr.map(r=>`${esc(r.doc)} от ${ru(r.d)}, ${fmt(r.q)} шт`).join('; ')}</span>`);
+  if(wo.length)L.push(`<span class="z">Уже в пути: ${wo.map(o=>`заказ от ${ru(o.d)} на ${fmt(o.q)} шт${o.late?' (по сроку должен был прийти)':''}`).join(', ')}</span>`);
+  if(wr.length)L.push(`<span class="z">Пришло после выгрузки остатков: ${wr.map(r=>`${esc(r.doc)} от ${ru(r.d)}, ${fmt(r.q)} шт`).join('; ')}</span>`);
   if(t.length)L.push(`<label class="chk ogrp"><input type="checkbox" data-ogrepl checked> Сегодня уже отправлен заказ на ${fmt(t.reduce((a,o)=>a+oSum(o),0))} шт — новый заказ его заменит. Снимите галочку, если это дополнительный заказ.</label>`);
   return `<div class="ogi">${L.join('')}</div>`;
 }
@@ -1122,14 +1134,15 @@ function orderAsk(groups){CHKF='';
   const p=res.p,ro=DRV.on&&DRV.role==='viewer';
   const row=g=>{const s=supOf(g)||{},n=normOf(g,p),nx=(()=>{const d=nextSched(g,today0());return d?Math.round((d-today0())/DAY):null})();
     const f=(k,l,ph,hint)=>`<label>${l}<input type="number" min="${k==='period'||k==='mult'?1:0}" data-og="${k}" value="${s[k]??''}" placeholder="${esc(ph)}">${hint?`<span class="z">${hint}</span>`:''}</label>`;
-    return `<div class="ogr" data-ogg="${esc(g)}"><b>${esc(g)}</b><div class="dgrid">${f('lead','Привезут через, дней',String(p.lead))}${f('period','Заказ на, дней продаж',nx?String(nx):String(p.cycle),nx?`пусто — до следующего заказа по графику (${nx} дн.)`:'пусто — по умолчанию')}${f('safe','Страховой запас, дней',String(p.safe))}${f('mult','Кратность, если не задана у товара',String(p.mult))}</div><span class="z">Сейчас норма запаса: ${n.T} дн. = поставка ${n.lead} + заказ на ${n.cycle} + запас ${n.safe}</span>${ogInfo(g)}</div>`};
+    return `<div class="ogr" data-ogg="${esc(g)}"><b>${esc(g)}</b><div class="dgrid">${f('lead','Привезут через, дней',String(p.lead))}${f('period','Заказ на, дней продаж',nx?String(nx):String(p.cycle),nx?`пусто — до следующего заказа по графику (${nx} дн.)`:'пусто — по умолчанию')}${f('safe','Страховой запас, дней',String(p.safe))}${f('mult','Кратность, если не задана у товара',String(p.mult))}</div><span class="z">Сейчас норма запаса: ${n.T} дн. = поставка ${n.lead} + заказ на ${n.cycle} + запас ${n.safe}</span>${ogFlags(g,ro)}${ogInfo(g)}</div>`};
   const w=modal(`<h2>Настройки заказа</h2><p class="sub">Проверьте и при необходимости поправьте — заказ посчитается по этим цифрам.</p><div class="ogl">${groups.map(row).join('')}</div>
     <label class="chk"><input type="checkbox" id="ogKeep" ${ro?'disabled':'checked'}> Запомнить в карточке поставщика</label>
     <div class="row" style="margin:14px 0 0"><button class="pri" id="ogOk">Сформировать заказ</button><button class="ghost" id="ogNo">Отмена</button></div>`);
   w.querySelector('#ogNo').onclick=()=>closeModal();
   w.querySelector('#ogOk').onclick=async()=>{
     const ov={},keep=w.querySelector('#ogKeep').checked;let ch=false;
-    w.querySelectorAll('[data-ogg]').forEach(r=>{const g=r.dataset.ogg,o={};r.querySelectorAll('[data-og]').forEach(i=>{o[i.dataset.og]=i.value===''?null:Math.max(i.dataset.og==='period'||i.dataset.og==='mult'?1:0,Math.round(+i.value))});ov[g]=o;
+    w.querySelectorAll('[data-ogg]').forEach(r=>{const g=r.dataset.ogg,o={};r.querySelectorAll('[data-og]').forEach(i=>{o[i.dataset.og]=i.value===''?null:Math.max(i.dataset.og==='period'||i.dataset.og==='mult'?1:0,Math.round(+i.value))});
+      const cs=supOf(g)||{};r.querySelectorAll('[data-ogf]').forEach(i=>{if(i.disabled)return;const f=i.dataset.ogf;o[f]=cs[f]==null&&i.checked===!!p[OFL[f]]?null:i.checked});ov[g]=o;
       if(keep){DB.sup=DB.sup||{};const s=DB.sup[g]=DB.sup[g]||{};for(const k in o){if((s[k]??null)!==o[k]){ch=true;if(o[k]==null)delete s[k];else s[k]=o[k]}}}});
     const repl={};w.querySelectorAll('[data-ogg]').forEach(r=>{const c=r.querySelector('[data-ogrepl]');if(c&&c.checked)repl[r.dataset.ogg]=todayOrds(r.dataset.ogg).map(o=>o.id)});
     closeModal();GEN={groups,sec:'orders',at:Date.now(),ov:keep?null:ov,repl};tab='order';
@@ -1546,13 +1559,14 @@ const views={
     const hasRC=res.order.some(x=>x.rc>0),hasPh=L.some(x=>PK(x.k)&&PK(x.k).url),hasW=res.order.some(x=>x.way>0),GR=[...new Set(res.order.map(x=>res.IG[x.k]))];
     const AL=[];GR.forEach(g=>{const gp=stockGaps(g);if(gp.bad)AL.push(`<b>${esc(g)}: в отчёте остатков нет ${gp.m.length} из ${gp.n} продающихся товаров.</b> Их остаток принят за ноль, заказ завышен. Загрузите остатки по всем товарам поставщика и сформируйте заказ заново. Нет в отчёте: ${esc(gp.m.slice(0,12).map(x=>x.it).join('; '))}${gp.m.length>12?' и ещё '+(gp.m.length-12):''}.`)});
     GR.forEach(g=>{const c=covGap(g);if(c)AL.push(`<b>${esc(g)}: ${c.a} магазинов из ${c.b}.</b> ${covTxt(g,c)}`)});
-    if(!res.p.useRC&&res.rcs.length){const q=res.order.reduce((a,x)=>{let r=0;res.rcs.forEach(c=>r+=Math.max(0,((res.SK[x.k]||{})[c])||0));return a+r},0);if(q)AL.push(`<b>Остаток склада не вычитается: там ${fmt(q)} шт этих товаров.</b> Включите «Вычитать остаток основного склада» в настройках расчёта.`)}
+    const pTR=GR.some(g=>oFlag(g,'uTR',res.p));
+    if(res.rcs.length)GR.filter(g=>!oFlag(g,'uRC',res.p)).forEach(g=>{const q=rcStock(g);if(q)AL.push(`<b>${esc(g)}: остаток склада не вычтен, там ${fmt(q)} шт.</b> Если это не специально, нажмите «Сформировать заново» и включите «Вычесть остаток склада».`)});
     const trS=res.order.reduce((a,x)=>a+Math.max(0,x.trq||0),0),trN=res.order.filter(x=>x.trq>0).length,WG=(res.WAY||{ords:[],recs:[]});
     const wT=[...WG.ords.filter(o=>GR.includes(o.g)).map(o=>`заказ от ${ru(o.d)} — ${fmt(o.q)} шт${o.late?', по сроку должен был прийти':''}`),...WG.recs.filter(r=>r.g.some(g=>GR.includes(g))).map(r=>`приход ${esc(r.doc)} от ${ru(r.d)} — ${fmt(r.q)} шт, ещё нет в остатках`)];
-    return `<h2>Заказ поставщику</h2>${Math.max(res.T,...res.order.map(x=>x.T||0))>45&&!Object.values(res.NORM||{}).some(n=>n.own)?`<p class="sub err">Норма запаса ${res.T} дн. — это срок поставки ${res.p.lead} + заказ раз в ${res.p.cycle} + страховой ${res.p.safe}. Для поставщика с поставкой раз в несколько дней это много: проверьте настройки выше.</p>`:''}${minSumLine()}<p class="sub">${normLine()}${hasRC?' Сначала нехватку закрывает склад (см. вкладку «Со склада»), потом перемещения между магазинами; заказывается только то, что осталось.':''} Кратность можно вписать прямо в таблице: заказ пересчитается сразу, а значение сохранится в память. Пустое поле — кратность по умолчанию (${res.p.mult}). ${res.p.tr?'Сначала учтены перемещения между магазинами.':''}</p>
-    ${AL.map(x=>`<div class="alrt">${x}</div>`).join('')}${wT.length?`<p class="sub">В пути, вычтено из заказа: ${wT.join('; ')}.</p>`:''}${trS&&res.p.tr?`<p class="sub">Вместо закупки можно переместить между магазинами: ${fmt(trS)} шт по ${trN} позициям. Заказ уменьшен на это количество — перемещения нужно выполнить (раздел «Перемещения»).</p>`:''}
+    return `<h2>Заказ поставщику</h2>${Math.max(res.T,...res.order.map(x=>x.T||0))>45&&!Object.values(res.NORM||{}).some(n=>n.own)?`<p class="sub err">Норма запаса ${res.T} дн. — это срок поставки ${res.p.lead} + заказ раз в ${res.p.cycle} + страховой ${res.p.safe}. Для поставщика с поставкой раз в несколько дней это много: проверьте настройки выше.</p>`:''}${minSumLine()}<p class="sub">${normLine()}${hasRC?' Сначала нехватку закрывает склад (см. вкладку «Со склада»), потом перемещения между магазинами; заказывается только то, что осталось.':''} Кратность можно вписать прямо в таблице: заказ пересчитается сразу, а значение сохранится в память. Пустое поле — кратность по умолчанию (${res.p.mult}). ${pTR?'Сначала учтены перемещения между магазинами.':''}</p>
+    ${AL.map(x=>`<div class="alrt">${x}</div>`).join('')}${wT.length?`<p class="sub">В пути, вычтено из заказа: ${wT.join('; ')}.</p>`:''}${trS&&pTR?`<p class="sub">Вместо закупки можно переместить между магазинами: ${fmt(trS)} шт по ${trN} позициям. Заказ уменьшен на это количество — перемещения нужно выполнить (раздел «Перемещения»).</p>`:''}
     ${chkStrip('order',OK,OW,none,oMoney?fmt(res.order.reduce((a,x)=>a+x.o,0))+' шт · '+sum$(oMoney):'')}
-    <div class="scroll"><table class="stack"><thead><tr>${hasPh?'<th class="pc">Фото</th>':''}<th>Товар</th><th>Продажи/день</th><th>В магазинах</th>${hasRC?'<th>На РЦ</th>':''}<th>Дней запаса${hasRC?' с РЦ':''}</th><th>Не хватает в магазинах</th>${hasRC?'<th>Закроет склад</th>':''}<th>${res.p.tr?'После перемещений':'Осталось'}</th>${hasW?'<th>В пути</th>':''}<th>Кратность</th><th>Заказ, шт</th></tr></thead><tbody>
+    <div class="scroll"><table class="stack"><thead><tr>${hasPh?'<th class="pc">Фото</th>':''}<th>Товар</th><th>Продажи/день</th><th>В магазинах</th>${hasRC?'<th>На РЦ</th>':''}<th>Дней запаса${hasRC?' с РЦ':''}</th><th>Не хватает в магазинах</th>${hasRC?'<th>Закроет склад</th>':''}<th>${pTR?'После перемещений':'Осталось'}</th>${hasW?'<th>В пути</th>':''}<th>Кратность</th><th>Заказ, шт</th></tr></thead><tbody>
     ${L.map(x=>`<tr class="${x._f&&x._f.length?'wrow':''}">${hasPh?`<td class="pc">${imgCell(x.k)}</td>`:''}<td>${esc(x.it)}${x.nd?' <span class="z">· нет в отчётах 1С</span>':''}${flagHtml(x._f||[])}</td><td>${x.netD.toFixed(1)}</td><td>${fmt(x.net)}</td>${hasRC?`<td>${x.rc?fmt(x.rc):'·'}</td>`:''}<td>${isFinite(x.days)?fmt(x.days):'—'}</td><td>${fmt(x.need0)}</td>${hasRC?`<td class="${x.fromRC?'':'z'}">${x.fromRC?fmt(x.fromRC):'·'}</td>`:''}<td>${fmt(x.rem)}</td>${hasW?`<td class="${x.way?'':'z'}">${x.way?fmt(x.way):'·'}</td>`:''}<td>${multInput(x.k,'o',(PK(x.k)&&PK(x.k).mult)||supMult(res.IG[x.k],res.p))}</td><td class="${x.o?'go':'z'}" data-oq="${esc(x.k)}">${fmt(x.o)}</td></tr>`).join('')||'<tr><td colspan="11">Заказывать нечего — запаса хватает.</td></tr>'}
     </tbody></table></div><button class="ghost more" id="tgAll">${all?'Только к заказу':'Показать все '+res.order.length+' позиций'}</button>${ndN?`<p class="sub" style="margin-top:12px">${ndN} товаров из справочника поставщика нет в отчётах 1С — ни продаж, ни остатков. Они видны в «Показать все» с пометкой «нет в отчётах 1С». Если товар в 1С называется иначе, свяжите его во вкладке «Сопоставление» — тогда программа посчитает по нему заказ.</p>`:''}`;
   },
@@ -2169,7 +2183,7 @@ document.addEventListener('dragover',e=>{if(has(e))e.preventDefault()});
 document.addEventListener('drop',e=>{if(!has(e))return;e.preventDefault();dc=0;document.body.classList.remove('dragon');if(e.target.closest&&e.target.closest('#dAll'))return;const f=[...e.dataTransfer.files];if(f.length)takeMany(f)});}
 const PIDS=['pLead','pCycle','pSafe','pMax','pMinTr','pMult','pHL','pRound','pTr','pRC','pWay','pNet'];
 // настройки расчёта общие для всей команды: лежат в базе, меняет их руководитель
-function paramsShow(){const sv=DB.params||{},ro=DRV.on&&DRV.role!=='admin';PIDS.forEach(i=>{const e=$(i);if(sv[i]!=null){if(e.type==='checkbox')e.checked=!!sv[i];else e.value=sv[i]}else if(DRV.on){if(e.type==='checkbox')e.checked=e.defaultChecked;else if(e.tagName==='SELECT')e.selectedIndex=0;else e.value=e.defaultValue}e.disabled=ro});const n=$('pfNote');if(n)n.textContent=!DRV.on?'':ro?'Эти настройки общие для всех. Меняет их Олег; срок поставки, дни и запас по поставщику можно поправить при формировании заказа.':'Эти настройки общие для всей команды: изменение сразу действует у Анны и Яны.'}
+function paramsShow(){const sv=DB.params||{},ro=DRV.on&&DRV.role!=='admin';PIDS.forEach(i=>{const e=$(i);if(sv[i]!=null){if(e.type==='checkbox')e.checked=!!sv[i];else e.value=sv[i]}else if(DRV.on){if(e.type==='checkbox')e.checked=e.defaultChecked;else if(e.tagName==='SELECT')e.selectedIndex=0;else e.value=e.defaultValue}e.disabled=ro});const n=$('pfNote');if(n)n.textContent=!DRV.on?'':ro?'Эти настройки общие для всех. Меняет их Олег; срок поставки, запас, вычет склада, перемещения и товар в пути по поставщику выбираются при формировании заказа.':'Эти настройки общие для всей команды: изменение сразу действует у Анны и Яны.'}
 $('pf').addEventListener('input',()=>{if(DRV.on&&DRV.role!=='admin')return;const sv={...(DB.params||{})};PIDS.forEach(i=>{const e=$(i);sv[i]=e.type==='checkbox'?e.checked:e.tagName==='SELECT'?e.value:+e.value});DB.params=sv;dbPut()});
 $('pf').addEventListener('input',run);
 $('closeRep').onclick=()=>{const sc=GEN&&GEN.sec;GEN=null;$('nFact').textContent='Приходная накладная из 1С';if(sc&&SECT[sc])SEC=sc;tab=SECT[SEC].tabs[0];run()};
@@ -2273,7 +2287,7 @@ $('xl').onclick=async()=>{
 function orderRows(){
   // состав заказа по поставщикам и настройки, с которыми он посчитан — потом сравним с приходом
   const by={};res.order.forEach(x=>{if(!x.o)return;const g=res.IG[x.k];(by[g]=by[g]||{})[x.k]={q:x.o,n:x.it,s:x.net+x.rc,d:+x.netD.toFixed(3)}});
-  const p=res.p;return Object.entries(by).map(([grp,items])=>{const n=normOf(grp,p);return{grp,items,params:{T:n.T,lead:n.lead,cycle:n.cycle,safe:n.safe,rc:p.useRC,tr:p.tr,way:p.way,mult:supMult(grp,p),round:p.round,stock:stockDateOf(grp)}}});
+  const p=res.p;return Object.entries(by).map(([grp,items])=>{const n=normOf(grp,p);return{grp,items,params:{T:n.T,lead:n.lead,cycle:n.cycle,safe:n.safe,rc:oFlag(grp,'uRC',p),tr:oFlag(grp,'uTR',p),way:oFlag(grp,'uWay',p),mult:supMult(grp,p),round:p.round,stock:stockDateOf(grp)}}});
 }
 const trLines=TS=>{const SD=(DB.stock&&DB.stock.dates)||{};return TS.map(t=>[t.k,t.it,t.from,t.to,t.q,(res.stB[t.k]||{})[t.to]||0,+(((res.rate[t.k]||{})[t.to]||0).toFixed(3)),SD[t.k]||''])};
 function trPack(g,lines){return{grp:g,positions:new Set(lines.map(l=>l[1])).size,qty:lines.reduce((a,l)=>a+l[4],0),units:new Set(lines.map(l=>l[2]+'→'+l[3])).size,meta:{lines,sd:lines.reduce((m,l)=>l[7]>m?l[7]:m,'')}}}
