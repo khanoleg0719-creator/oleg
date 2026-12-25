@@ -801,6 +801,49 @@ function wayCalc(p,SK,IG){
 const OFL={uRC:'useRC',uTR:'tr',uWay:'way'};
 function oFlag(g,f,p){if(GEN&&GEN.trOnly&&f!=='uWay')return true;const o=(GEN&&GEN.ov&&GEN.ov[g])||null,s=supOf(g),v=o&&f in o?o[f]:s&&s[f];return v==null?!!p[OFL[f]]:!!v}
 function supMult(g,p){const o=(GEN&&GEN.ov&&GEN.ov[g])||null,s=supOf(g);const v=o&&'mult' in o?o.mult:s&&s.mult;return v?+v:p.mult}
+/* ---------- лимит маршрутов на день: собираем перемещение в самые полезные поездки ---------- */
+const trLimit=()=>{const v=DB.trset&&DB.trset.def&&DB.trset.def.routes,n=v==null||v===''?20:+v;return n>0?n:Infinity};
+function trUsed(skip){
+  // маршруты, уже занятые сегодня: выполненные и сформированные; тот же маршрут второй раз лимит не тратит
+  const tI=iso(new Date()),done=new Set(),plan=new Set(),add=(S,L)=>(L||[]).forEach(l=>S.add(l[2]+'\u0000'+l[3]));
+  TRACTS.forEach(a=>{if(iso(new Date(a.created_at))===tI)add(done,a.meta&&a.meta.lines)});
+  const D=DB.drafts||{};for(const k in D)if(k.startsWith('t:')&&D[k]&&D[k].d===tI&&!(skip||[]).includes(k.slice(2)))add(plan,D[k].lines);
+  const all=new Set([...done,...plan]);return{all,done:done.size,plan:all.size-done.size};
+}
+function planTr(Q,lim,used,trs,left){
+  // каждый раз берём маршрут, который закрывает больше всего нехватки; пустая полка важнее, чем просто мало товара
+  const sh=[...new Set(Q.flatMap(x=>x.sh))],n=sh.length,V=new Float64Array(n*n),ix={};sh.forEach((x,i)=>ix[x]=i);
+  const z=(X,f,t)=>{if(f===t||X.nod.includes(f))return 0;const q=Math.min(X.exc[f]||0,X.nt[t]||0);return q>=X.min?q:0};
+  const sc=(X,f,t)=>{const q=z(X,f,t);return q?q/X.n0[t]*(X.st[t]>0?1:2):0};
+  const upd=(X,f,t,sg)=>{const a=ix[f],b=ix[t];for(const y of X.sh){const c=ix[y];V[a*n+c]+=sg*sc(X,f,y);if(y!==f)V[c*n+b]+=sg*sc(X,y,t)}};
+  Q.forEach(X=>{X.n0={...X.nt};for(const f of X.sh)if(X.exc[f]>=X.min)for(const t of X.sh)V[ix[f]*n+ix[t]]+=sc(X,f,t)});
+  let cnt=0,over=false;
+  for(let g=0;g<n*n*4;g++){
+    let b=-1,bv=1e-6,fr=false;
+    for(let i=0;i<n*n;i++){if(!(V[i]>1e-6))continue;const f=!over&&used.has(sh[Math.floor(i/n)]+'\u0000'+sh[i%n]);if((f&&!fr)||(f===fr&&V[i]>bv)){b=i;bv=V[i];fr=f}}
+    if(b<0)break;
+    if(!fr&&!over&&cnt>=lim){over=true;g--;if(!left)break}
+    const f=sh[Math.floor(b/n)],t=sh[b%n];let any=false;if(!fr&&!over)cnt++;
+    for(const X of Q){if(!X.has[f]||!X.has[t])continue;const q=z(X,f,t);if(!q)continue;any=true;upd(X,f,t,-1);X.exc[f]-=q;X.nt[t]-=q;upd(X,f,t,1);
+      if(over){left.push({k:X.k,it:X.it,from:f,to:t,q});X.lim=true}else{X.need[t]=Math.max(0,X.need[t]-q);X.se[t]+=q;X.se[f]-=q;X.n++;trs.push({k:X.k,it:X.it,from:f,to:t,q})}}
+    if(!any)V[b]=0;
+  }
+  return cnt;
+}
+async function trCancel(g){
+  // отменить сформированное, но не выполненное перемещение — его маршруты освобождаются
+  if(!confirm(`${g}: отменить сформированное перемещение? Его маршруты снова станут свободны на сегодня.`))return;
+  if(DB.drafts)delete DB.drafts['t:'+g];const x=DB.sup&&DB.sup[g],tI=iso(new Date());if(x&&x.tfd){x.tfd=x.tfd.filter(d=>d!==tI);if(!x.tfd.length)delete x.tfd}
+  dbPut();if(DRV.on)await saveSettings();run();say(`✓ ${g}: перемещение отменено`,'ok');
+}
+function trLimText(){
+  const L=trLimit();if(!isFinite(L))return '';const u=trUsed(GEN&&GEN.groups),here=new Set(res.trs.map(t=>t.from+'\u0000'+t.to)),nw=[...here].filter(x=>!u.all.has(x)).length;
+  return `Лимит на день: ${L} маршрутов. Здесь ${here.size}${u.all.size?`, раньше сегодня занято ${u.all.size}${u.plan?` (из них ещё не выполнено ${u.plan})`:''}${here.size>nw?`, совпадают ${here.size-nw}`:''}`:''}, свободно ещё ${Math.max(0,L-u.all.size-nw)}.`;
+}
+function trLeftHtml(){
+  const L=res.trLeft||[];if(!L.length)return '';const mg=new Set(L.map(t=>res.IG[t.k])).size>1,R=new Set(L.map(t=>t.from+t.to)).size;
+  return `<details class="trp"><summary>Не вошло в лимит: ${fmt(L.reduce((a,t)=>a+t.q,0))} шт, маршрутов: ${R}</summary><p class="sub">Эти перемещения полезны, но поездки по ним менее полные. Их можно сделать в другой день.</p><div class="scroll" style="max-height:50vh;overflow:auto"><table><thead><tr><th>Товар</th>${mg?'<th>Поставщик</th>':''}<th>Шт</th><th>Откуда → куда</th></tr></thead><tbody>${L.slice().sort((a,b)=>byShop(a.to,b.to)||byShop(a.from,b.from)).map(t=>`<tr><td>${esc(t.it)}</td>${mg?`<td>${esc(res.IG[t.k])}</td>`:''}<td>${fmt(t.q)}</td><td>${esc(short(t.from))} → ${esc(short(t.to))}</td></tr>`).join('')}</tbody></table></div></details>`;
+}
 function calc(){
   const p=P();if(GEN&&GEN.trOnly){p.tr=true;p.useRC=true}const T=p.lead+p.cycle+p.safe,V=view();
   const R=rates(V.periods,p.hl,DB.corr);
@@ -821,7 +864,7 @@ function calc(){
   const SHC={};const shopsOf=g=>SHC[g]||(SHC[g]=(()=>{const st=supOf(g)&&supOf(g).stores;if(st&&st.length)return shops.filter(x=>st.includes(x));return SG[g]&&SG[g].size?shops.filter(x=>SG[g].has(x)):shops})());
   const items=Object.keys(names).filter(k=>!GEN||!GEN.groups||GEN.groups.includes(IG[k])).sort((a,b)=>names[a].localeCompare(names[b],'ru'));
   const NORM={};const Tof=g=>NORM[g]||(NORM[g]=normOf(g,p));const TRC={};const TRg=g=>TRC[g]||(TRC[g]=TRof(g,p));
-  const WAY=wayCalc(p,SK,IG);const order=[],dist=[],trs=[],rcd=[],cov={},stEff={},rate={},stB={},trWhy={},rcWhy={},Tk={};
+  const WAY=wayCalc(p,SK,IG);const order=[],dist=[],trs=[],rcd=[],cov={},stEff={},rate={},stB={},trWhy={},rcWhy={},Tk={},TQ=[],REST=[],trLeft=[];
   shops.forEach(s=>cov[s]={d:0,st:0,zero:0,dead:0});
   for(const k of items){
     const it=names[k],S=SK[k]||{},r=R[k]||{},T=Tof(IG[k]).T,sh=shopsOf(IG[k]),TR=TRg(IG[k]);
@@ -852,19 +895,14 @@ function calc(){
     // настройки перемещений — свои у Яны, отдельно от заказа: до скольких дней пополнять, что считать излишком, минимум, исключённые поставщики
     const trN0=trs.length;
     if(fTR&&TR.off)trWhy[k]='off';
+    let X=null;
     if(fTR&&!TR.off){
       const nt={};for(const s of sh){nt[s]=TR.to!=null?Math.max(0,Math.ceil(d[s]*TR.to)-se[s]):need[s];if(TR.keep&&d[s]>0)nt[s]=Math.max(nt[s],TR.keep-se[s])}
-      for(const s of sh.slice().sort((a,b)=>nt[b]-nt[a])){
-        while(nt[s]>=TR.min){
-          let src=null;const used=x=>trs.some(t=>t.it===it&&t.from===x&&t.to===s);
-          for(const x of sh){if(x===s||exc[x]<TR.min||TR.nod.includes(x))continue;if(src===null||(used(x)&&!used(src))||(used(x)===used(src)&&exc[x]>exc[src]))src=x}
-          const q=src?Math.min(nt[s],exc[src]):0;if(q<TR.min)break;
-          nt[s]-=q;need[s]=Math.max(0,need[s]-q);exc[src]-=q;se[s]+=q;se[src]-=q;trs.push({k,it,from:src,to:s,q});
-        }
-      }
-      if(trs.length===trN0){const want=sh.filter(x=>nt[x]>=TR.min),tiny=sh.some(x=>nt[x]>0);
-        trWhy[k]=!netD?'nosale':!want.length?(tiny?'small':'enough'):(sh.some(x=>!want.includes(x)&&exc[x]>=TR.min&&TR.nod.includes(x))?'nod':'noexc')}
+      X={k,it,g:IG[k],sh,has:Object.fromEntries(sh.map(x=>[x,1])),st,se,need,nt,exc,min:TR.min,nod:TR.nod,n:0};TQ.push(X);
     }
+    REST.push(()=>{
+    if(X&&!X.n){const nt=X.nt,want=sh.filter(x=>nt[x]>=TR.min),tiny=sh.some(x=>nt[x]>0);
+      trWhy[k]=X.lim?'limit':!netD?'nosale':!want.length?(tiny?'small':'enough'):(sh.some(x=>!want.includes(x)&&exc[x]>=TR.min&&TR.nod.includes(x))?'nod':'noexc')}
     stEff[k]=se;rate[k]=d;stB[k]=st;Tk[k]=T;
     const rem=Object.values(need).reduce((a,b)=>a+b,0);
     const fromRC=rc-rcLeft,way=WAY.q[k]||0;let toOrder=Math.max(0,rem-way),o=0,sk=null;
@@ -873,7 +911,12 @@ function calc(){
     if(toOrder>0){o=p.round==='up'?Math.ceil(toOrder/mo)*mo:Math.round(toOrder/mo)*mo;if(o===0&&net===0&&!way){if(mo<=netD*90)o=mo;else sk='rare'}}
     if(o)dist.push({it,give:alloc(o,se,d,sh,md)});
     order.push({k,it,nd:NODATA.has(k),netD,net,rc,fromRC,days:netD?(net+rc)/netD:Infinity,need0,rem,way,sk,ns:netD>0&&!!V.stock&&SK[k]===undefined,trq:need0-fromRC-rem,o,mo,md,T});
+    });
   }
+  // лимит — на весь день и на всех поставщиков; для подсказок на карточках каждый поставщик считается сам по себе
+  {const day=GEN&&GEN.trOnly&&GEN.groups,est=GEN&&GEN.trOnly&&!GEN.groups,L=trLimit(),B={};TQ.forEach(x=>{const g=GEN&&GEN.groups?'*':x.g;(B[g]=B[g]||[]).push(x)});
+   const u=day?trUsed(GEN.groups).all:new Set();for(const g in B)planTr(B[g],est?Infinity:Math.max(0,L-u.size),u,trs,trLeft)}
+  REST.forEach(f=>f());
   const facts=[],carry={};
   // накладные одного поставщика складываются в одну и распределяются вместе
   const supOfF=F=>{const gc={};F.p.items.forEach(x=>{const k=key(x.it),g=(PK(k)&&PK(k).grp)||IG[k];if(g)gc[g]=(gc[g]||0)+1});return Object.keys(gc).sort((a,b)=>gc[b]-gc[a])[0]||(F.p.sup?'@'+String(F.p.sup).trim().toLowerCase():null)};
@@ -898,7 +941,7 @@ function calc(){
     facts.push({name:F0.name,names:F0.names,parts:F0.names.length,...F0.p,grp:fg,om,omDate:om?String(om.created_at).slice(0,10):(DB.lastOrder&&DB.lastOrder.date),hasOrd:!!(om||DB.lastOrder),rows});
   }
   const fact=facts[0]||null;
-  return{p,T,shops,shopsOf,SG,order,dist,trs,rcd,cov,fact,facts,V,IG,NORM,rate,SK,rcs,names,stEff,stB,trWhy,rcWhy,Tk,WAY};
+  return{p,T,shops,shopsOf,SG,order,dist,trs,rcd,cov,fact,facts,V,IG,NORM,rate,SK,rcs,names,stEff,stB,trWhy,rcWhy,Tk,WAY,trLeft};
 }
 
 /* ---------- вывод ---------- */
@@ -1042,6 +1085,7 @@ function startTr(g){
   CHKF='';GEN={groups:g,trOnly:true,part:'tr',sec:'moves',at:Date.now()};tab='tr';
   if(!(DRV.on&&DRV.role==='viewer')&&!demo()){const tI=iso(new Date());let ch=false;g.forEach(x=>{if(!schedOn(x,tI,'t'))return;const o=DB.sup[x]=DB.sup[x]||{};if(!(o.tfd||[]).includes(tI)){o.tfd=[...(o.tfd||[]),tI];ch=true}});if(ch){cleanSched();dbPut();if(DRV.on){clearTimeout(setT);saveSettings()}}}
   run();say('');scrollTo({top:0});
+  if(DRV.on){const G0=GEN,n=TRACTS.length;TRACTS_AT=0;loadTrActs().then(()=>{if(GEN===G0&&TRACTS.length!==n)run()})}
 }
 function movesList(names,G,all){
   // считаем так же, как экран перемещения (перемещения включены, склад учтён), а не по настройкам заказа
@@ -1049,7 +1093,7 @@ function movesList(names,G,all){
   const C={};TRS.forEach(t=>{const g=res.IG[key(t.it)]||res.IG[t.it];if(!g)return;const o=C[g]=C[g]||{r:new Set(),q:0};o.r.add(t.from+'→'+t.to);o.q+=t.q});
   const L=names.slice().sort((a,b)=>((C[b]?C[b].q:0)-(C[a]?C[a].q:0))||a.localeCompare(b,'ru'));
   if(!L.length)return '<div class="empty">Пока нет данных. Загрузите отчёты остатков и продаж.</div>';
-  return `<div class="grp">${L.map(g=>{const d=stockDateOf(g),o=d?Math.round((today0()-pd(d))/DAY):null,c=C[g];return `<div class="card" data-sup="${esc(g)}" data-its="${all?itsAttr(G[g]):''}" data-lvl="ok" data-today="0"><b>${esc(g)}</b><span class="${d&&o<=2?'':'err'}">${d?'остатки на '+ru(d)+(o>2?` — ${o} дн. назад, загрузите свежие`:''):'остатков нет'}</span>${(()=>{const T=TRof(g,res.p),SS=(DB.trset&&DB.trset.sup&&DB.trset.sup[g])||{};return T.off?'<span class="err">исключён из перемещений — см. «Настройки перемещений»</span>':`<span>${c?`примерно ${c.r.size} маршрутов · ${fmt(c.q)} шт`:'перемещать нечего при текущих настройках'}${Object.keys(SS).length?' · свои настройки':''}</span>`})()}${trBadge(g)}<span class="cb">${L.length>1?trCk(g):''}${trDoneBtn(g)}<button class="gb" data-trg="${esc(g)}">${trNow(g)?'Сформировать заново':'Сформировать перемещение'}</button></span></div>`}).join('')}</div>${L.length>1?'<div class="gen"><button class="ghost" data-trg="*">Перемещения по всем поставщикам</button></div>':''}<div class="jbar" id="jBar" hidden></div>`;
+  return `<div class="grp">${L.map(g=>{const d=stockDateOf(g),o=d?Math.round((today0()-pd(d))/DAY):null,c=C[g];return `<div class="card" data-sup="${esc(g)}" data-its="${all?itsAttr(G[g]):''}" data-lvl="ok" data-today="0"><b>${esc(g)}</b><span class="${d&&o<=2?'':'err'}">${d?'остатки на '+ru(d)+(o>2?` — ${o} дн. назад, загрузите свежие`:''):'остатков нет'}</span>${(()=>{const T=TRof(g,res.p),SS=(DB.trset&&DB.trset.sup&&DB.trset.sup[g])||{};return T.off?'<span class="err">исключён из перемещений — см. «Настройки перемещений»</span>':`<span>${c?`примерно ${c.r.size} маршрутов · ${fmt(c.q)} шт`:'перемещать нечего при текущих настройках'}${Object.keys(SS).length?' · свои настройки':''}</span>`})()}${trBadge(g)}<span class="cb">${L.length>1?trCk(g):''}${trCancelBtn(g)}${trDoneBtn(g)}<button class="gb" data-trg="${esc(g)}">${trNow(g)?'Сформировать заново':'Сформировать перемещение'}</button></span></div>`}).join('')}</div>${L.length>1?'<div class="gen"><button class="ghost" data-trg="*">Перемещения по всем поставщикам</button></div>':''}<div class="jbar" id="jBar" hidden></div>`;
 }
 function calGrid(weeks,m){
   m=m||'o';const T=m==='t',F=SFLD(m),ed=canCal(m),S=allSup().filter(g=>{const s=supOf(g);return s&&((s[F.days]&&s[F.days].length)||s[F.moved]||(s[F.extra]&&s[F.extra].length))});
@@ -1223,7 +1267,7 @@ let CHKF='';
 const dz=(q,d)=>d>0?q/d:(q>0?Infinity:0);
 const dTxt=v=>!isFinite(v)?'∞':v<1&&v>0?'<1':String(Math.round(v));
 const ba=(q0,q1,d)=>d>0?`${dTxt(q0/d)} → ${dTxt(q1/d)} дн.`:`${fmt(q0||0)} → ${fmt(q1||0)} шт · без продаж`;
-const WHY={tr:{enough:'Хватает во всех магазинах',small:'Не хватает совсем немного — меньше минимума перемещения',noexc:'Не хватает, но излишка нигде нет — нужен заказ или склад',nod:'Излишек есть только у магазинов, которые не отдают (доноры выключены)',nosale:'Не продаётся ни в одном магазине',off:'Поставщик исключён из перемещений'},
+const WHY={tr:{enough:'Хватает во всех магазинах',small:'Не хватает совсем немного — меньше минимума перемещения',limit:'Не вошло в дневной лимит маршрутов',noexc:'Не хватает, но излишка нигде нет — нужен заказ или склад',nod:'Излишек есть только у магазинов, которые не отдают (доноры выключены)',nosale:'Не продаётся ни в одном магазине',off:'Поставщик исключён из перемещений'},
   rc:{enough:'Магазинам хватает — со склада не нужно',box:'Магазинам нужно меньше коробки или коробок на складе не хватило'},
   order:{surplus:'В сети уже большой запас — не докупаем, нужно распределить между магазинами',rare:'Продаётся очень редко: одной коробки хватит больше чем на 3 месяца — решите сами, нужен ли товар',enough:'Хватает в магазинах до следующего заказа',covered:'Нехватку закроют склад, перемещения и товар в пути'}};
 function chkStrip(kind,ok,warn,none,money){
@@ -1267,17 +1311,19 @@ const trDraft=g=>{const d=(DB.drafts||{})['t:'+g];return d&&d.d===iso(new Date()
 const trNow=g=>trState(g,iso(new Date()))||(trDraft(g)?'formed':null);
 function trBadge(g){const st=trNow(g),d=trDraft(g);return !st?'':st==='conf'?'<span class="ob sent">✓✓ выполнено и подтверждено остатками</span>':st==='done'?'<span class="ob sent">✓ перемещение выполнено</span>':`<span class="ob formed">● сформировано${d?` в ${esc(d.t)}${d.by?' · '+esc(who(d.by)):''}`:''} — не выполнено</span>`}
 const trDoneBtn=g=>DRV.on&&canCal('t')&&trNow(g)==='formed'?`<button class="pri" data-trd1="${esc(g)}" title="Отметить, что перемещение оформлено в 1С">Перемещение выполнено</button>`:'';
+const trCancelBtn=g=>DRV.on&&canCal('t')&&trNow(g)==='formed'?`<button class="ghost" data-trx="${esc(g)}" title="Отменить сформированное перемещение и освободить маршруты">Отменить</button>`:'';
+const trCnt=()=>{const L=trLimit(),u=trUsed();return isFinite(L)?`<span class="${u.all.size>=L?'err':''}">Маршрутов сегодня: ${u.all.size} из ${L}${u.plan?` · ещё не выполнено ${u.plan}`:''}</span>`:''};
 const trSched=g=>{const s=supOf(g)||{},d=(s.tdays||[]).slice().sort().map(x=>WDN[x-1]).join(', ');return d?'перемещение: '+d:'разово на сегодня'};
 function trToday(){
   // задачи по перемещениям на сегодня — так же, как заказы у Анны
   const t0=new Date(),tI=iso(t0),S=allSup(),L=todayTr(S),ed=canCal('t')&&!demo(),wd=WDN[wdOf(t0)-1],mt=S.filter(g=>{const s=supOf(g);return s&&s.tmoved&&s.tmoved.from===tI});
   const mv=mt.length?`<div class="today warn tdy"><b>Перенесены на завтра: ${mt.length}</b>${mt.map(g=>`<div class="tg1"><b>${esc(g)}</b><span>перемещение будет завтра, ${ru(addDays(tI,1))}</span>${ed?`<button class="ghost" data-mvback="${esc(g)}" data-m="t">Вернуть на сегодня</button>`:''}</div>`).join('')}</div>`:'';
   if(!L.length){const N={};let nd=null;for(let i=1;i<=14&&!nd;i++){const d=addDays(tI,i),x=S.filter(g=>schedOn(g,d,'t'));if(x.length){nd=d;N.x=x}}
-    return `<div class="today"><b>Сегодня, ${wd} ${ru(tI)}: перемещений по графику нет</b><span>${nd?`Ближайшие — ${dLong(nd)}: ${N.x.map(esc).join(', ')}`:canCal('t')?'Дни перемещений задаются во вкладке «Календарь перемещений»':''}</span></div>`+mv}
+    return `<div class="today"><b>Сегодня, ${wd} ${ru(tI)}: перемещений по графику нет</b><span>${nd?`Ближайшие — ${dLong(nd)}: ${N.x.map(esc).join(', ')}`:canCal('t')?'Дни перемещений задаются во вкладке «Календарь перемещений»':''}</span>${trUsed().all.size?'<br>'+trCnt():''}</div>`+mv}
   const left=L.filter(g=>!['done','conf'].includes(trNow(g))).length;
-  return `<div class="today tdy"><b>Сегодня, ${wd} ${ru(tI)}: перемещения по графику — ${L.length} ${L.length%10===1&&L.length%100!==11?'поставщик':[2,3,4].includes(L.length%10)&&![12,13,14].includes(L.length%100)?'поставщика':'поставщиков'}${left?left<L.length?`, осталось ${left}`:'':' — всё выполнено ✓'}</b>
+  return `<div class="today tdy"><b>Сегодня, ${wd} ${ru(tI)}: перемещения по графику — ${L.length} ${L.length%10===1&&L.length%100!==11?'поставщик':[2,3,4].includes(L.length%10)&&![12,13,14].includes(L.length%100)?'поставщика':'поставщиков'}${left?left<L.length?`, осталось ${left}`:'':' — всё выполнено ✓'}</b>${trCnt()}
   ${L.map(g=>{const st=trNow(g),ok=st==='done'||st==='conf',d=stockDateOf(g),o=d?Math.round((today0()-pd(d))/DAY):null,mvd=supOf(g).tmoved&&supOf(g).tmoved.to===tI;
-    return `<div class="tg1 ${ok?'sent':st||''}"><b>${esc(g)}</b>${trBadge(g)}<span class="${d&&o<=2?'ok':'err'}">${d?'остатки на '+ru(d)+(o>2?` — ${o} дн. назад, загрузите свежие`:o?` (${o} дн. назад)`:' — сегодня'):'остатков нет — загрузите'}</span><span>${esc(trSched(g))}${mvd?' · <b>перенесено со вчера</b>':''}</span><span class="cb" style="margin-left:auto">${!ed||mvd||ok?'':`<button class="ghost" data-mvo="${esc(g)}" data-m="t" title="Разово перенести перемещение на завтра">Перенести на завтра</button>`}${trDoneBtn(g)}<button data-trg="${esc(g)}" ${st?'class="ghost"':''}>${st?'Сформировать заново':'Сформировать перемещение'}</button></span></div>`}).join('')}</div>`+mv;
+    return `<div class="tg1 ${ok?'sent':st||''}"><b>${esc(g)}</b>${trBadge(g)}<span class="${d&&o<=2?'ok':'err'}">${d?'остатки на '+ru(d)+(o>2?` — ${o} дн. назад, загрузите свежие`:o?` (${o} дн. назад)`:' — сегодня'):'остатков нет — загрузите'}</span><span>${esc(trSched(g))}${mvd?' · <b>перенесено со вчера</b>':''}</span><span class="cb" style="margin-left:auto">${!ed||mvd||ok?'':`<button class="ghost" data-mvo="${esc(g)}" data-m="t" title="Разово перенести перемещение на завтра">Перенести на завтра</button>`}${trCancelBtn(g)}${trDoneBtn(g)}<button data-trg="${esc(g)}" ${st?'class="ghost"':''}>${st?'Сформировать заново':'Сформировать перемещение'}</button></span></div>`}).join('')}</div>`+mv;
 }
 let DIRO=null;
 async function delSup(g){
@@ -1513,7 +1559,7 @@ const views={
     const own=g=>{const x=SS[g]||{};return x.off||Array.isArray(x.nod)||['to','max','min','keep'].some(f=>x[f]!=null&&x[f]!=='')};
     return `<h2>Настройки перемещений</h2><p class="sub">Только для перемещений между магазинами. График заказов, норма заказа и отгрузка со склада от них не меняются; заказ лишь учитывает готовые перемещения — что перевезут между магазинами, заказывать не нужно. Сначала общие настройки для всех поставщиков; ниже можно задать другие для отдельных поставщиков или исключить поставщика из перемещений. Пустое поле — берётся общее.</p>
     <h3>Для всех поставщиков</h3>
-    <div class="dgrid" id="trDef"><label>Пополнять магазин до, дней продаж${inp('','to',D.to,'как норма заказа')}</label><label>Излишек у магазина — всё, что свыше, дней продаж${inp('','max',D.max,String(p.max))}</label><label>Не перемещать меньше, шт${inp('','min',D.min,String(p.minTr))}</label><label>Минимальный остаток на филиале, шт${inp('','keep',D.keep,'0 — не задан')}</label></div>${donorBox(D.nod||[],'id="trDnr"',dis)}
+    <div class="dgrid" id="trDef"><label>Пополнять магазин до, дней продаж${inp('','to',D.to,'как норма заказа')}</label><label>Излишек у магазина — всё, что свыше, дней продаж${inp('','max',D.max,String(p.max))}</label><label>Не перемещать меньше, шт${inp('','min',D.min,String(p.minTr))}</label><label>Минимальный остаток на филиале, шт${inp('','keep',D.keep,'0 — не задан')}</label><label>Максимум маршрутов в день, на всех поставщиков${DRV.on&&DRV.role!=='admin'?`<input type="number" data-tf="routes" value="${D.routes??''}" placeholder="20" disabled style="width:160px;min-height:40px;border:1.5px solid var(--line);border-radius:8px;padding:0 8px;background:var(--bg);color:var(--ink)"><span class="z">меняет Олег</span>`:inp('','routes',D.routes,'20')+'<span class="z">0 — без лимита</span>'}</label></div>${donorBox(D.nod||[],'id="trDnr"',dis)}
     <p class="sub" style="margin-top:8px">Пример: «пополнять до 7», «излишек свыше 30» — магазину, где товара меньше чем на 7 дней продаж, привезут из магазина, где его больше чем на 30 дней (и из магазинов, где он не продаётся). «Минимальный остаток 3»: у магазина-отправителя всегда остаётся не меньше 3 шт, а магазину, где товар продаётся, довезут хотя бы до 3 шт.</p>
     <h3>По поставщикам</h3>
     <div class="sbar"><input type="search" id="trQ" placeholder="Поиск поставщика"><select id="trF"><option value="">Все поставщики</option><option value="own">Только со своими настройками</option></select></div>
@@ -1634,7 +1680,7 @@ const BL=factBlocks(),many=BL.length>1;
     </tbody></table></div>`;
   },
   tr(){
-    if(!res.trs.length)return `${trPanel((GEN&&GEN.groups)||[])}<h2>Перемещения</h2><p class="sub">${res.p.tr?'Перемещать нечего: там, где не хватает, нет излишков в других магазинах. Пороги задаются во вкладке «Настройки перемещений».':'Перемещения выключены в параметрах.'}</p>`;
+    if(!res.trs.length)return `${trPanel((GEN&&GEN.groups)||[])}<h2>Перемещения</h2>${res.trLeft&&res.trLeft.length?`<div class="alrt"><b>На сегодня маршруты закончились.</b> ${trLimText()} Отмените лишнее сформированное перемещение или сделайте это завтра.</div>${trLeftHtml()}`:''}<p class="sub"${res.trLeft&&res.trLeft.length?' hidden':''}>${res.p.tr?'Перемещать нечего: там, где не хватает, нет излишков в других магазинах. Пороги задаются во вкладке «Настройки перемещений».':'Перемещения выключены в параметрах.'}</p>`;
     const g={};res.trs.forEach(t=>{(g[t.from+'\u0000'+t.to]=g[t.from+'\u0000'+t.to]||[]).push(t)});
     const R=Object.entries(g).sort((a,b)=>{const [f1,t1]=a[0].split('\u0000'),[f2,t2]=b[0].split('\u0000');return byShop(t1,t2)||byShop(f1,f2)});
     const G0=(GEN&&GEN.groups)||[],T0=TRof(G0[0],res.p);
@@ -1652,7 +1698,7 @@ const BL=factBlocks(),many=BL.length>1;
     const show=x=>CHKF!=='warn'||x._f.length,gOf=x=>res.IG[x.k]||'',mg=new Set(res.trs.map(gOf)).size>1;
     if(mg)R.forEach(([,L])=>L.sort((a,b)=>gOf(a).localeCompare(gOf(b),'ru')||a.it.localeCompare(b.it,'ru')));
     const supRow=(x,i,V)=>mg&&(!i||gOf(V[i-1])!==gOf(x))?`<tr class="supr"><td colspan="4">${esc(gOf(x))} · ${fmt(V.filter(y=>gOf(y)===gOf(x)).reduce((s,y)=>s+y.q,0))} шт</td></tr>`:'';
-    return `${trPanel(G0)}<h2>Перемещения между магазинами</h2>${chkStrip('tr',ok,W,none,money?fmt(res.trs.reduce((a,x)=>a+x.q,0))+' шт · '+sum$(money):'')}<p class="sub">${res.rcd.length?'Остаток склада уже учтён — его отгружает Анна. ':''}Сгруппировано по маршрутам: один маршрут — одна поездка. ${G0.length===1?`Сейчас: пополняем ${T0.to!=null?'до '+T0.to+' дн. продаж':'до нормы заказа'}, излишек — свыше ${T0.max} дн., не меньше ${T0.min} шт${T0.keep?`, на филиале остаётся не меньше ${T0.keep} шт`:''}.`:''} «Было → станет» — на сколько дней продаж хватит товара.</p>
+    return `${trPanel(G0)}<h2>Перемещения между магазинами</h2>${chkStrip('tr',ok,W,none,money?fmt(res.trs.reduce((a,x)=>a+x.q,0))+' шт · '+sum$(money):'')}${GEN&&GEN.trOnly?`<p class="sub"><b>${trLimText()}</b></p>${trLeftHtml()}`:''}<p class="sub">${res.rcd.length?'Остаток склада уже учтён — его отгружает Анна. ':''}Сгруппировано по маршрутам: один маршрут — одна поездка. ${G0.length===1?`Сейчас: пополняем ${T0.to!=null?'до '+T0.to+' дн. продаж':'до нормы заказа'}, излишек — свыше ${T0.max} дн., не меньше ${T0.min} шт${T0.keep?`, на филиале остаётся не меньше ${T0.keep} шт`:''}.`:''} «Было → станет» — на сколько дней продаж хватит товара.</p>
     <div class="scroll"><table class="chkt"><thead><tr><th>Товар</th><th>Шт</th><th>Откуда: было → станет</th><th>Куда: было → станет</th></tr></thead><tbody>
     ${R.map(([k,L])=>{const [f,t]=k.split('\u0000'),V=L.filter(show);if(!V.length)return '';return `<tr class="route"><td colspan="4">${esc(short(f))} → ${esc(short(t))} · ${fmt(L.reduce((s,x)=>s+x.q,0))} шт</td></tr>`+V.map((x,i)=>`${supRow(x,i,V)}<tr class="${x._f.length?'wrow':''}"><td>${esc(x.it)}${flagHtml(x._f)}</td><td class="go">${fmt(x.q)}</td><td class="z">${bt(x,f)}</td><td>${bt(x,t)}</td></tr>`).join('')}).join('')}
     </tbody></table></div>`;
@@ -1739,7 +1785,7 @@ function show(){
   document.querySelectorAll('[role=tab]').forEach(b=>b.hidden=!allow.includes(b.dataset.t));
   $('xl').hidden=mode==='learn';$('sent').hidden=mode!=='rep'||demo();$('sent').textContent=GEN&&GEN.sentAt?'✓ В истории':'Заказ отправлен';$('sent').title='Отметить, что заказ отправлен поставщику: он попадёт в историю и в работу сотрудника';$('sent').disabled=!!(GEN&&GEN.sentAt)||(DRV.on&&DRV.role==='viewer');$('trDone').hidden=mode!=='trm'||demo()||!DRV.on||!res.trs.length||part==='rc';$('trDone').textContent=GEN&&GEN.trDoneAt?'✓ Перемещение записано':'Перемещение между магазинами выполнено';$('trDone').disabled=!!(GEN&&GEN.trDoneAt)||(DRV.on&&DRV.role==='viewer');$('rcDone').hidden=mode!=='trm'||demo()||!DRV.on||!res.rcd.length||part==='tr';$('rcDone').textContent=GEN&&GEN.rcDoneAt?'✓ Отгрузка записана':'Отгрузка со склада выполнена';$('rcDone').disabled=!!(GEN&&GEN.rcDoneAt)||(DRV.on&&DRV.role==='viewer');$('closeRep').hidden=mode==='learn';
   $('kpiSec').hidden=mode==='learn';$('parSec').hidden=mode==='learn'||(mode==='trm'&&part==='tr');
-  if(mode!=='learn'){const t=new Date(GEN.at);$('repHead').innerHTML=`<b>${mode==='fact'?'Распределение прихода':mode==='trm'?'Перемещения между магазинами':'Заказ'}</b><span>${mode==='fact'?esc([...new Set(res.facts.map(F=>F.sup).filter(Boolean))].join(', ')):'Поставщики: '+esc(GEN.groups.join(', '))} · сформирован ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}</span>`}
+  if(mode!=='learn'){const t=new Date(GEN.at);$('repHead').innerHTML=`<b>${mode==='fact'?'Распределение прихода':mode==='trm'?(part==='rc'?'Отгрузка со склада':'Перемещения между магазинами'):'Заказ'}</b><span>${mode==='fact'?esc([...new Set(res.facts.map(F=>F.sup).filter(Boolean))].join(', ')):'Поставщики: '+esc(GEN.groups.join(', '))} · сформирован ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}</span>`}
   document.querySelectorAll('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
   $('view').innerHTML=(mode==='learn'&&up.facts.length?`<div class="today"><b>Не убрано в базу накладных: ${up.facts.length}</b><span>${esc(up.facts.map(f=>f.name).join(', '))}</span><button id="showFacts">Открыть распределение прихода</button></div>`:'')+views[tab]();
   on0('showFacts',()=>{GEN={factOnly:true,sec:'sklad',at:Date.now()};tab='fact';run();scrollTo({top:0})});
@@ -1809,7 +1855,7 @@ function show(){
     if(o.to!=null&&o.max!=null&&o.max<o.to){say('«Излишек свыше» не может быть меньше «Пополнять до»','err');return}
     const nod=readNod($('tpDnr'));if(nod&&nod.length>=(res.shops||[]).length){say('Отметьте хотя бы один магазин-донор','err');return}const Dn=((DB.trset&&DB.trset.def)||{}).nod||[];if(nod&&!(nod.length===Dn.length&&nod.every(x=>Dn.includes(x))))o.nod=nod;
     const who=box.querySelector('[name=tpWho]:checked').value;DB.trset=DB.trset||{};
-    if(who==='all'){DB.trset.def=o;for(const g of GEN.groups){const x=(DB.trset.sup||{})[g];if(x){['to','max','min','keep','nod'].forEach(f=>delete x[f]);if(!Object.keys(x).length)delete DB.trset.sup[g]}}}
+    if(who==='all'){const rt=(DB.trset.def||{}).routes;DB.trset.def=o;if(rt!=null)o.routes=rt;for(const g of GEN.groups){const x=(DB.trset.sup||{})[g];if(x){['to','max','min','keep','nod'].forEach(f=>delete x[f]);if(!Object.keys(x).length)delete DB.trset.sup[g]}}}
     else{DB.trset.sup=DB.trset.sup||{};for(const g of GEN.groups){const off=(DB.trset.sup[g]||{}).off;DB.trset.sup[g]={...o,...(off?{off}:{})};if(!Object.keys(DB.trset.sup[g]).length)delete DB.trset.sup[g]}}
     GEN.trpOpen=true;dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}say(who==='all'?'✓ Настройки перемещений сохранены для всех поставщиков':'✓ Настройки перемещений сохранены для '+GEN.groups.join(', '),'ok');run();
   });
@@ -1822,6 +1868,7 @@ function show(){
   on('dirAdd',async()=>{const g=grpClean($('dirNew').value);if(!grpOk(g)){say('Название — одно слово, минимум 3 буквы','err');return}if(allSup().includes(g)){say('Такой поставщик уже есть','err');return}DB.sup=DB.sup||{};DB.sup[g]={};dbPut();if(DRV.on){clearTimeout(setT);await saveSettings()}DIRO=g;say('✓ Поставщик '+g+' добавлен','ok');run()});
   document.querySelectorAll('button[data-sent1]').forEach(b=>b.onclick=()=>sendFromList(b.dataset.sent1));
   document.querySelectorAll('button[data-mvo]').forEach(b=>b.onclick=()=>moveOrder(b.dataset.mvo,false,b.dataset.m));
+  document.querySelectorAll('button[data-trx]').forEach(b=>b.onclick=()=>trCancel(b.dataset.trx));
   document.querySelectorAll('button[data-trd1]').forEach(b=>b.onclick=()=>trDoneFromList(b.dataset.trd1));
   document.querySelectorAll('[data-mvback]').forEach(b=>b.onclick=()=>moveOrder(b.dataset.mvback,true,b.dataset.m));
   document.querySelectorAll('[data-help]').forEach(a=>a.onclick=()=>{SQ=a.dataset.help;SF='all';tab='help';run();scrollTo({top:0})});
@@ -2282,6 +2329,7 @@ function sheetsData0(){
     const R={};T.forEach(t=>(R[t.from+'\u0000'+t.to]=R[t.from+'\u0000'+t.to]||[]).push(t));const used=new Set();
     for(const k in R){const [f,t]=k.split('\u0000');let n=(short(f)+' → '+short(t)).replace(/[\\/?*\[\]:]/g,' ').slice(0,31);let i=2;while(used.has(n))n=n.slice(0,28)+' '+(i++);used.add(n);
       S.push({name:n,head:['Товар','Шт',...(mg?['Поставщик']:[])],rows:R[k].map(x=>[x.it,x.q,...(mg?[gOf(x)]:[])]).concat([['Итого',R[k].reduce((a,x)=>a+x.q,0),...(mg?['']:[])]])})}
+    if(r.trLeft&&r.trLeft.length&&GEN.part==='tr')S.push({name:'Не вошло в лимит',head:['Откуда','Куда','Поставщик','Товар','Шт'],rows:r.trLeft.map(t=>[short(t.from),short(t.to),r.IG[t.k]||'',t.it,t.q])});
     S.push({name:'Запас по магазинам',head:['Магазин','Продажи/день','Остаток','Дней запаса','Нулей при продажах','Без продаж, шт','Поправка'],rows:r.shops.map(s=>{const c=r.cov[s];return[short(s),+c.d.toFixed(1),c.st,c.d?Math.round(c.st/c.d):'',c.zero,c.dead,DB.corr[s]||1]})});
     return S;
   }
